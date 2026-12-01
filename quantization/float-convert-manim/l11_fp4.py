@@ -1,4 +1,4 @@
-"""Lesson 10 · FP4 E2M1: all 16 codes decoded with the one rule, the uneven number line, and rounding into it."""
+"""Lesson 11 · FP4 E2M1: all 16 codes decoded with the one rule, the uneven number line, and rounding into it."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -17,8 +17,8 @@ def fmt(v):
     return toy.dec(toy.F(v)) if v else "0"
 
 
-class L10_FP4(Lesson):
-    NUM, TITLE, SUB = 10, "FP4: E2M1", "16 codes, every one a number"
+class L11_FP4(Lesson):
+    NUM, TITLE, SUB = 11, "FP4: E2M1", "16 codes, every one a number"
     SECTIONS = ["title", "codes", "line"]
     TOPICS = {"codes": "all 8 positive codes by the rule", "line": "the number line · rounding into it"}
 
@@ -92,4 +92,4 @@ class L10_FP4(Lesson):
         self.clear_all()
 
 
-split_sections(L10_FP4, globals())
+split_sections(L11_FP4, globals())

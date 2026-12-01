@@ -1,4 +1,4 @@
-"""Lesson 7 · the same 17.125 in fp32, fp16 and bf16 — computed side by side, differences highlighted."""
+"""Lesson 8 · the same 17.125 in fp32, fp16 and bf16 — computed side by side, differences highlighted."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -14,8 +14,8 @@ def sci(v, d=1):
     return f"{m} × 10{toy.sup(int(e))}"
 
 
-class L7_Formats(Lesson):
-    NUM, TITLE, SUB = 7, "fp32 vs fp16 vs bf16", f"the same {toy.dec(toy.X)}, three layouts"
+class L8_Formats(Lesson):
+    NUM, TITLE, SUB = 8, "fp32 vs fp16 vs bf16", f"the same {toy.dec(toy.X)}, three layouts"
     SECTIONS = ["title", "build", "precision"]
     TOPICS = {"build": f"{toy.dec(toy.X)} in fp32 · fp16 · bf16", "precision": "0.1: where they differ"}
 
@@ -132,4 +132,4 @@ class L7_Formats(Lesson):
         self.clear_all()
 
 
-split_sections(L7_Formats, globals())
+split_sections(L8_Formats, globals())

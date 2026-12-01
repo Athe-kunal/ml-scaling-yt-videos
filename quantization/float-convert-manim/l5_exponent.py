@@ -1,4 +1,4 @@
-"""Lesson 4 · normalise 10001.001 → 1.0001001 × 2⁴, bias 4 + 127 = 131, 131 → 10000011."""
+"""Lesson 5 · normalise 10001.001 → 1.0001001 × 2⁴, bias 4 + 127 = 131, 131 → 10000011."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -6,8 +6,8 @@ from l1_integer import ladder_rows
 import toy
 
 
-class L4_Exponent(Lesson):
-    NUM, TITLE, SUB = 4, "Normalise + exponent", "1.xxx × 2ᵉ, then add the bias"
+class L5_Exponent(Lesson):
+    NUM, TITLE, SUB = 5, "Normalise + exponent", "1.xxx × 2ᵉ, then add the bias"
     SECTIONS = ["title", "normalise", "bias"]
     TOPICS = {"normalise": "move the point: 1.xxx × 2⁴", "bias": f"{toy.E} + {toy.BIAS} = {toy.BIASED} → binary"}
 
@@ -74,4 +74,4 @@ class L4_Exponent(Lesson):
         self.clear_all()
 
 
-split_sections(L4_Exponent, globals())
+split_sections(L5_Exponent, globals())

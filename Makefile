@@ -1,242 +1,106 @@
-.PHONY: video4 video4-install video5 video5-install
+.DEFAULT_GOAL := help
+# make help                 list everything below
+#
+# React apps (Vite):     make <app>   ·  make <app>-install  ·  make <app>-test  ·  make <app> <app>_PORT=5999
+# Manim lectures:        make <lecture>                 render what changed, present fullscreen
+#                        make <lecture> L=L3            one lesson (any part of a scene name)
+#                        make <lecture> Q=-l            fast 480p preview while editing
+#                        make <lecture>-html | -render | -test | -install | -clean   (-qt: auto-quality lectures)
 
-VIDEO4_DIR := video_4/transformer-flops-app
-VIDEO5_DIR := video_5/parallelism-app
-VIDEO4_PORT ?= 5174
-VIDEO5_PORT ?= 5178
+# ------------------------------------------------------------ React apps:  name : folder : port
+APPS := \
+  video4:video_4/transformer-flops-app:5174 \
+  video5:video_5/parallelism-app:5178 \
+  video6:video_6/inference-app:5179 \
+  ring:ring-attention/ring-app:5180 \
+  inference:inference_engineering/scheduler-app:5181 \
+  moe:moe/moe-app:5182 \
+  vit:vision-audio/vit-app:5183 \
+  whisper:vision-audio/whisper-app:5184 \
+  float:quantization/floating_point_numbers:5185 \
+  roofline:quantization/roofline-app:5186
 
-video4-install:
-	cd $(VIDEO4_DIR) && npm install
+# per-app extras
+video5_ENV := VITE_TOPIC=$(NAME)
+float_FLAGS := --open
+roofline_FLAGS := --open
 
-video4:
-	cd $(VIDEO4_DIR) && npm run dev -- --port $(VIDEO4_PORT)
+# ------------------------------------------------------------ Manim lectures:  name : folder : default quality
+#   auto = the largest 16:9 frame that fits the main screen (these also get a -qt player target)
+LECTURES := \
+  whisper-manim:vision-audio/whisper-manim:--hd \
+  mtp-manim:mtp/soft-mtp-manim:--hd \
+  packing-manim:quantization/packing-manim:auto \
+  float-convert-manim:quantization/float-convert-manim:auto
 
-video5-install:
-	cd $(VIDEO5_DIR) && npm install
+# ------------------------------------------------------------ templates (a new app/lecture only needs a row above)
+field = $(word $2,$(subst :, ,$1))
 
-video5:
-	cd $(VIDEO5_DIR) && VITE_TOPIC=$(NAME) npm run dev -- --port $(VIDEO5_PORT)
+define APP
+.PHONY: $1 $1-install $1-test
+$1:
+	cd $2 && $($1_ENV) npm run dev -- --port $$(or $$($1_PORT),$3) $($1_FLAGS)
+$1-install:
+	cd $2 && npm install
+$1-test:
+	cd $2 && npm test
+endef
 
-.PHONY: video6 video6-install
-VIDEO6_DIR := video_6/inference-app
-VIDEO6_PORT ?= 5179
+# Q from the command line wins; otherwise the lecture's own default
+define LECTURE
+.PHONY: $1 $1-html $1-render $1-test $1-install $1-clean
+$1_ARGS = $$(L) --quality=$$(if $$(filter command line environment,$$(origin Q)),$$(Q),$3)
+$1:
+	cd $2 && uv run python render.py $$($1_ARGS) --present
+$1-html:
+	cd $2 && uv run python render.py $$($1_ARGS) --html
+$1-render:
+	cd $2 && uv run python render.py $$($1_ARGS)
+$1-test:
+	cd $2 && uv run pytest -q
+$1-install:
+	cd $2 && uv sync
+$1-clean:
+	rm -rf $2/slides $2/media $2/videos
+endef
 
-video6-install:
-	cd $(VIDEO6_DIR) && npm install
+define LECTURE_QT
+.PHONY: $1-qt
+$1-qt:
+	cd $2 && uv run python render.py $$($1_ARGS) --present --qt
+endef
 
-video6:
-	cd $(VIDEO6_DIR) && npm run dev -- --port $(VIDEO6_PORT)
+$(foreach a,$(APPS),$(eval $(call APP,$(call field,$a,1),$(call field,$a,2),$(call field,$a,3))))
+$(foreach l,$(LECTURES),$(eval $(call LECTURE,$(call field,$l,1),$(call field,$l,2),$(call field,$l,3))))
+$(foreach l,$(filter %:auto,$(LECTURES)),$(eval $(call LECTURE_QT,$(call field,$l,1),$(call field,$l,2))))
 
-.PHONY: ring ring-install
-RING_DIR := ring-attention/ring-app
-RING_PORT ?= 5180
+.PHONY: help
+help:
+	@echo "React apps:";     for a in $(APPS); do n=$${a%%:*}; p=$${a##*:}; echo "  make $$n   (:$$p)"; done
+	@echo "Manim lectures:"; for l in $(LECTURES); do echo "  make $${l%%:*}"; done
+	@echo "Extras:  make vit-fuzz · vit-inspect · vit-drills · whisper-drills · vit-drills-validate · whisper-drills-validate"
 
-ring-install:
-	cd $(RING_DIR) && npm install
-
-ring:
-	cd $(RING_DIR) && npm run dev -- --port $(RING_PORT)
-
-.PHONY: inference inference-install
-INFERENCE_DIR := inference_engineering/scheduler-app
-INFERENCE_PORT ?= 5181
-
-inference-install:
-	cd $(INFERENCE_DIR) && npm install
-
-inference:
-	cd $(INFERENCE_DIR) && npm run dev -- --port $(INFERENCE_PORT)
-
-.PHONY: moe moe-install
-MOE_DIR := moe/moe-app
-MOE_PORT ?= 5182
-
-moe-install:
-	cd $(MOE_DIR) && npm install
-
-moe:
-	cd $(MOE_DIR) && npm run dev -- --port $(MOE_PORT)
-
-.PHONY: vit vit-install
-VIT_DIR := vision-audio/vit-app
-VIT_PORT ?= 5183
-
-vit-install:
-	cd $(VIT_DIR) && npm install
-
-vit:
-	cd $(VIT_DIR) && npm run dev -- --port $(VIT_PORT)
-
+# ------------------------------------------------------------ extras
 # Bombadil property-based UI fuzzing (start `make vit` in another terminal first)
+.PHONY: vit-fuzz vit-inspect
 vit-fuzz:
-	cd $(VIT_DIR) && npx bombadil browser test http://localhost:$(VIT_PORT) bombadil/spec.ts \
+	cd vision-audio/vit-app && npx bombadil browser test http://localhost:$(or $(vit_PORT),5183) bombadil/spec.ts \
 		--time-limit=$(or $(T),3m) --output-path bombadil-out --output-path-overwrite
-
 vit-inspect:
-	cd $(VIT_DIR) && npx bombadil browser inspect bombadil-out
+	cd vision-audio/vit-app && npx bombadil browser inspect bombadil-out
 
-# PaperForge drills, served from vision-audio/paperforge-packs (packs live in this repo):
-#   ViT / CLIP / SigLIP, LLaVA / DeepStack (NumPy), Whisper from scratch → Qwen2-Audio / Qwen3-Omni (PyTorch)
-# vit-drills and whisper-drills open the same server, which lists all three packs.
-.PHONY: vit-drills vit-drills-validate whisper-drills whisper-drills-validate
+# PaperForge drills from vision-audio/paperforge-packs: one server lists all packs, on its own
+# ports so it never talks to another PaperForge runner
+.PHONY: vit-drills whisper-drills vit-drills-validate whisper-drills-validate
 PAPERFORGE_DIR ?= $(HOME)/Desktop/DEV/Learning/paperforge
-VIT_PACKS_DIR := $(CURDIR)/vision-audio/paperforge-packs
-
-# own ports, so it never talks to another PaperForge runner (which would list every pack)
+PACKS := $(CURDIR)/vision-audio/paperforge-packs
+VALIDATE = $(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/skill/paper-drills/scripts/validate_pack.py
 DRILLS_APP_PORT ?= 5175
 DRILLS_RUNNER_PORT ?= 8766
-
-vit-drills:
-	PAPERFORGE_PACKS=$(VIT_PACKS_DIR) PAPERFORGE_APP_PORT=$(DRILLS_APP_PORT) PAPERFORGE_RUNNER_PORT=$(DRILLS_RUNNER_PORT) $(PAPERFORGE_DIR)/start.sh
-
+vit-drills whisper-drills:
+	PAPERFORGE_PACKS=$(PACKS) PAPERFORGE_APP_PORT=$(DRILLS_APP_PORT) PAPERFORGE_RUNNER_PORT=$(DRILLS_RUNNER_PORT) $(PAPERFORGE_DIR)/start.sh
 vit-drills-validate:
-	$(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/skill/paper-drills/scripts/validate_pack.py $(VIT_PACKS_DIR)/vit-clip-siglip-numpy
-	$(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/skill/paper-drills/scripts/validate_pack.py $(VIT_PACKS_DIR)/llava-deepstack-numpy
-
-whisper-drills: vit-drills
-
+	$(VALIDATE) $(PACKS)/vit-clip-siglip-numpy
+	$(VALIDATE) $(PACKS)/llava-deepstack-numpy
 whisper-drills-validate:
-	$(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/skill/paper-drills/scripts/validate_pack.py $(VIT_PACKS_DIR)/whisper
-
-.PHONY: whisper whisper-install
-WHISPER_DIR := vision-audio/whisper-app
-WHISPER_PORT ?= 5184
-
-whisper-install:
-	cd $(WHISPER_DIR) && npm install
-
-whisper:
-	cd $(WHISPER_DIR) && npm run dev -- --port $(WHISPER_PORT)
-
-# Floating point, step by step (React stepper): ← → steps, click bits to flip them
-.PHONY: float float-install float-test
-FLOAT_DIR := quantization/floating_point_numbers
-FLOAT_PORT ?= 5185
-
-float-install:
-	cd $(FLOAT_DIR) && npm install
-
-float:
-	cd $(FLOAT_DIR) && npm run dev -- --port $(FLOAT_PORT) --open
-
-float-test:
-	cd $(FLOAT_DIR) && npm test
-
-# Manim lecture slides (ManimGL + manim-slides): → next, ← previous, Q quit, F fullscreen
-# Each lesson is split into sections; only sections whose code changed re-render, in parallel.
-#   make whisper-manim                   render what changed, then present all lessons
-#   make whisper-manim L=L2              one lesson (any part of a scene name: L2_Fourier, probe, ...)
-#   make whisper-manim Q=-l              fast 480p while editing (default: --hd 1080p)
-#   make whisper-manim-html              same slides in the browser (fits any screen)
-.PHONY: whisper-manim whisper-manim-html whisper-manim-install whisper-manim-render whisper-manim-test whisper-manim-clean
-WM_DIR := vision-audio/whisper-manim
-Q ?= --hd
-WM_ARGS = $(L) --quality=$(Q)
-
-whisper-manim-install:
-	cd $(WM_DIR) && uv sync
-
-whisper-manim-render:
-	cd $(WM_DIR) && uv run python render.py $(WM_ARGS)
-
-# desktop player: fullscreen + letterboxed on whatever display it opens on
-whisper-manim:
-	cd $(WM_DIR) && uv run python render.py $(WM_ARGS) --present
-
-# browser version (reveal.js): scales to any window/projector, same ← / → keys
-whisper-manim-html:
-	cd $(WM_DIR) && uv run python render.py $(WM_ARGS) --html
-
-whisper-manim-test:
-	cd $(WM_DIR) && uv run pytest -q
-
-whisper-manim-clean:
-	rm -rf $(WM_DIR)/slides $(WM_DIR)/media $(WM_DIR)/videos
-
-# ------------------------------------------------------------ Soft-MTP lecture (ManimGL + manim-slides, ← / →)
-#   make mtp-manim                       render what changed, present fullscreen in the browser
-#   make mtp-manim L=L3                  one lesson (any part of a scene name: L3_Trick, backward, ...)
-#   make mtp-manim Q=-l                  fast 480p while editing (default: --hd 1080p)
-#   make mtp-manim-html                  same slides in the browser (T = contents sidebar)
-.PHONY: mtp-manim mtp-manim-html mtp-manim-install mtp-manim-render mtp-manim-test mtp-manim-clean
-MTP_DIR := mtp/soft-mtp-manim
-MTP_ARGS = $(L) --quality=$(Q)
-
-mtp-manim-install:
-	cd $(MTP_DIR) && uv sync
-
-mtp-manim-render:
-	cd $(MTP_DIR) && uv run python render.py $(MTP_ARGS)
-
-mtp-manim:
-	cd $(MTP_DIR) && uv run python render.py $(MTP_ARGS) --present
-
-mtp-manim-html:
-	cd $(MTP_DIR) && uv run python render.py $(MTP_ARGS) --html
-
-mtp-manim-test:
-	cd $(MTP_DIR) && uv run pytest -q
-
-mtp-manim-clean:
-	rm -rf $(MTP_DIR)/slides $(MTP_DIR)/media $(MTP_DIR)/videos
-
-# ------------------------------------------------------------ Packing 2-bit weights (ManimGL + manim-slides, ← / →)
-#   make packing-manim                   render what changed, present fullscreen in the browser
-#   make packing-manim L=L2              one lesson (any part of a scene name: L2_Pack, iter2, ...)
-#   make packing-manim Q=-l              fast 480p while editing (default: auto = sized to the main screen)
-#   make packing-manim-html              same slides in the browser (T = contents sidebar)
-.PHONY: packing-manim packing-manim-qt packing-manim-html packing-manim-install packing-manim-render packing-manim-test packing-manim-clean
-PACK_DIR := quantization/packing-manim
-PACK_ARGS = $(L) --quality=$(if $(filter command line environment,$(origin Q)),$(Q),auto)
-
-packing-manim-install:
-	cd $(PACK_DIR) && uv sync
-
-packing-manim-render:
-	cd $(PACK_DIR) && uv run python render.py $(PACK_ARGS)
-
-packing-manim:
-	cd $(PACK_DIR) && uv run python render.py $(PACK_ARGS) --present
-
-packing-manim-qt:
-	cd $(PACK_DIR) && uv run python render.py $(PACK_ARGS) --present --qt
-
-packing-manim-html:
-	cd $(PACK_DIR) && uv run python render.py $(PACK_ARGS) --html
-
-packing-manim-test:
-	cd $(PACK_DIR) && uv run pytest -q
-
-packing-manim-clean:
-	rm -rf $(PACK_DIR)/slides $(PACK_DIR)/media $(PACK_DIR)/videos
-
-# ------------------------------------------------------------ 17.125 to IEEE-754 (ManimGL + manim-slides, ← / →)
-#   make float-convert-manim                   render what changed, present fullscreen in the browser
-#   make float-convert-manim L=L2              one lesson (any part of a scene name)
-#   make float-convert-manim Q=-l              fast 480p while editing (default: auto = sized to the main screen)
-#   make float-convert-manim-html              same slides in the browser (T = contents sidebar)
-#   make float-convert-manim-qt                the manim-slides Qt player instead of the browser
-.PHONY: float-convert-manim float-convert-manim-qt float-convert-manim-html float-convert-manim-install float-convert-manim-render float-convert-manim-test float-convert-manim-clean
-FLOAT_CONVERT_MANIM_DIR := quantization/float-convert-manim
-FLOAT_CONVERT_MANIM_ARGS = $(L) --quality=$(if $(filter command line environment,$(origin Q)),$(Q),auto)
-
-float-convert-manim-install:
-	cd $(FLOAT_CONVERT_MANIM_DIR) && uv sync
-
-float-convert-manim-render:
-	cd $(FLOAT_CONVERT_MANIM_DIR) && uv run python render.py $(FLOAT_CONVERT_MANIM_ARGS)
-
-float-convert-manim:
-	cd $(FLOAT_CONVERT_MANIM_DIR) && uv run python render.py $(FLOAT_CONVERT_MANIM_ARGS) --present
-
-float-convert-manim-qt:
-	cd $(FLOAT_CONVERT_MANIM_DIR) && uv run python render.py $(FLOAT_CONVERT_MANIM_ARGS) --present --qt
-
-float-convert-manim-html:
-	cd $(FLOAT_CONVERT_MANIM_DIR) && uv run python render.py $(FLOAT_CONVERT_MANIM_ARGS) --html
-
-float-convert-manim-test:
-	cd $(FLOAT_CONVERT_MANIM_DIR) && uv run pytest -q
-
-float-convert-manim-clean:
-	rm -rf $(FLOAT_CONVERT_MANIM_DIR)/slides $(FLOAT_CONVERT_MANIM_DIR)/media $(FLOAT_CONVERT_MANIM_DIR)/videos
+	$(VALIDATE) $(PACKS)/whisper

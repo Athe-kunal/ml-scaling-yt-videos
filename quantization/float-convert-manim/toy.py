@@ -409,3 +409,67 @@ def by_hand_small(s):
 
 FP8_X = [by_hand_small(E4M3), by_hand_small(E5M2)]       # 17.125 → 18 (E4M3) · 16 (E5M2)
 FP4_CODES = small_codes(E2M1)                            # 0, 0.5, 1, 1.5, 2, 3, 4, 6
+
+
+# ---------------------------------------------------------------- sign · range · offset
+# A float = which side of 0 (sign) · which window [2^e, 2^(e+1)) (range) · which of 2^m equal slots (offset).
+# Halving [16, 32) again and again: left half → 0, right half → 1. Those bits ARE the mantissa.
+@dataclass
+class Halve:
+    lo: F
+    hi: F
+    mid: F
+    bit: int
+
+
+def halvings(x, e, n):
+    lo, hi, out = F(2) ** e, F(2) ** (e + 1), []
+    for _ in range(n):
+        mid = (lo + hi) / 2
+        bit = int(x >= mid)
+        out.append(Halve(lo, hi, mid, bit))
+        lo, hi = (mid, hi) if bit else (lo, mid)
+    return out
+
+
+HALVES = halvings(X, E, len(MANT))                 # 7 halvings → 0001001, then x sits on a tick
+OFFSET = X - F(2) ** E                             # 1.125
+SLOT32 = int(MANT23, 2)                            # 589,824 of 2²³
+
+
+def e_range(s):
+    """Exponents of the normal windows [2^e, 2^(e+1)) the format has."""
+    hi = s.top - 1 - s.bias if s.special == "ieee" else s.top - s.bias
+    return 1 - s.bias, hi
+
+
+@dataclass
+class Window:
+    spec: Spec
+    e: int           # window of x, or the top window when x is past it
+    has: bool        # does the format have x's window?
+    slots: int       # 2^m slots per window
+    width: F         # one slot = 2^(e − m)
+    below: int       # slot just below (or at) x
+    slot: int        # slot after rounding
+    exact: bool
+    mant: str        # slot in m bits = the mantissa field
+    value: F
+
+
+def window(x, s):
+    bits = encode_small(x, s) if s.nbits <= 8 else None
+    lo_e, hi_e = e_range(s)
+    has = lo_e <= E <= hi_e
+    e = E if has else hi_e
+    slots, width = 2 ** s.mbits, F(2) ** (e - s.mbits)
+    if bits is None:                               # fp32 / fp16 / bf16: 17.125 is exact
+        mant = MANT.ljust(s.mbits, "0")[:s.mbits]
+        value = (1 + F(int(mant, 2), slots)) * F(2) ** e
+    else:
+        mant, value = bits[1 + s.ebits:], code_value(bits, s)
+    below = min(int((min(x, F(2) ** (e + 1)) - F(2) ** e) / width), slots - 1)
+    return Window(s, e, has, slots, width, below, int(mant, 2), value == x, mant, value)
+
+
+WINDOWS = [window(X, s) for s in SPECS]            # fp32 … E2M1

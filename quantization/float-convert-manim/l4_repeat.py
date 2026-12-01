@@ -1,4 +1,4 @@
-"""Lesson 3 · 0.1 never reaches 0: the rows repeat, so we stop when 23 mantissa bits are full."""
+"""Lesson 4 · 0.1 never reaches 0: the rows repeat, so we stop when 23 mantissa bits are full."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -8,8 +8,8 @@ import toy
 P = toy.POINT_ONE
 
 
-class L3_Repeat(Lesson):
-    NUM, TITLE, SUB = 3, "When it never stops", "0.1 repeats → fill 23 bits, round"
+class L4_Repeat(Lesson):
+    NUM, TITLE, SUB = 4, "When it never stops", "0.1 repeats → fill 23 bits, round"
     SECTIONS = ["title", "repeat", "runout"]
     TOPICS = {"repeat": "0.1: the rows come back", "runout": "out of mantissa bits → round"}
 
@@ -46,7 +46,7 @@ class L3_Repeat(Lesson):
         top = VGroup(num("0.1 =", 44), bitrow("0." + P.bits[:-e + 12], 44, MANT_C), num("…", 44, PINK)).arrange(RIGHT, buff=0.2)
         top.move_to([0, 2.7, 0])
         norm = num(f"= 1.1001100…₂ × 2{toy.sup(e)}", 48).next_to(top, DOWN, buff=0.45)
-        ahead = num("(normalising: step 4)", 28, DIM).next_to(norm, RIGHT, buff=0.4)
+        ahead = num("(normalising: step 5)", 28, DIM).next_to(norm, RIGHT, buff=0.4)
         self.play(FadeIn(top))
         self.play(FadeIn(norm, shift=0.1 * DOWN), FadeIn(ahead))
         self.say(f"slide the point past the first 1: {-e} places → × 2{toy.sup(e)}")
@@ -85,4 +85,4 @@ class L3_Repeat(Lesson):
         self.clear_all()
 
 
-split_sections(L3_Repeat, globals())
+split_sections(L4_Repeat, globals())

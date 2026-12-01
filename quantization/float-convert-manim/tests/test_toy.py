@@ -178,3 +178,23 @@ def test_fp8_17125():
 def test_binades_post_table():
     got = {s.name: round(toy.binades(s), 1) for s in toy.SPECS}
     assert got == {"fp32": 277.0, "fp16": 40.0, "bf16": 261.0, "E4M3": 17.8, "E5M2": 31.8, "E2M1": 3.6}
+
+
+def test_halvings_are_the_mantissa():
+    assert "".join(str(h.bit) for h in toy.HALVES) == toy.MANT == "0001001"
+    last = toy.HALVES[-1]
+    lo = last.mid if last.bit else last.lo
+    assert lo == toy.X                                  # after 7 halvings 17.125 sits on a tick
+    assert toy.SLOT32 == 589824 == toy.OFFSET * 2 ** 19
+
+
+def test_windows_match_encoders():
+    import struct
+    import numpy as np
+    w = {x.spec.name: x for x in toy.WINDOWS}
+    assert int(w["fp32"].mant, 2) == struct.unpack(">I", struct.pack(">f", 17.125))[0] & 0x7FFFFF
+    assert int(w["fp16"].mant, 2) == int(np.float16(17.125).view(np.uint16)) & 0x3FF
+    assert (w["bf16"].slot, w["E4M3"].value, w["E5M2"].value, w["E2M1"].value) == (9, 18, 16, 6)
+    assert not w["E2M1"].has and all(x.has for n, x in w.items() if n != "E2M1")
+    assert [toy.e_range(toy.SPEC[n]) for n in ("fp32", "fp16", "E4M3", "E5M2", "E2M1")] == \
+        [(-126, 127), (-14, 15), (-6, 8), (-14, 15), (0, 2)]

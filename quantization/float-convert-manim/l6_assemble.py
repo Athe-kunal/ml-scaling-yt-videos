@@ -1,12 +1,12 @@
-"""Lesson 5 · sign | exponent | mantissa → 32 bits → 0x41890000, then read it back."""
+"""Lesson 6 · sign | exponent | mantissa → 32 bits → 0x41890000, then read it back."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
 import toy
 
 
-class L5_Assemble(Lesson):
-    NUM, TITLE, SUB = 5, "Assemble + verify", "sign | exponent | mantissa"
+class L6_Assemble(Lesson):
+    NUM, TITLE, SUB = 6, "Assemble + verify", "sign | exponent | mantissa"
     SECTIONS = ["title", "assemble", "verify"]
     TOPICS = {"assemble": "32 bits: 1 + 8 + 23", "verify": "read it back: 17.125?"}
 
@@ -78,4 +78,4 @@ class L5_Assemble(Lesson):
         self.clear_all()
 
 
-split_sections(L5_Assemble, globals())
+split_sections(L6_Assemble, globals())

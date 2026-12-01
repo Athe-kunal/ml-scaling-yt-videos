@@ -1,4 +1,4 @@
-"""Lesson 6 · subnormals: too small for 2^-126 → exponent bits 0, value 0.xxx × 2^-126."""
+"""Lesson 7 · subnormals: too small for 2^-126 → exponent bits 0, value 0.xxx × 2^-126."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -19,8 +19,8 @@ def sci(x):
     return f"{m} × 10{toy.sup(int(e))}"
 
 
-class L6_Subnormal(Lesson):
-    NUM, TITLE, SUB = 6, "Subnormal numbers", "smaller than 2⁻¹²⁶: no hidden 1"
+class L7_Subnormal(Lesson):
+    NUM, TITLE, SUB = 7, "Subnormal numbers", "smaller than 2⁻¹²⁶: no hidden 1"
     SECTIONS = ["title", "too_small", "convert", "fading"]
     TOPICS = {"too_small": "too small for 2⁻¹²⁶", "convert": f"convert {sci(S.x)}",
               "fading": "precision fades, then 0"}
@@ -129,4 +129,4 @@ class L6_Subnormal(Lesson):
         self.clear_all()
 
 
-split_sections(L6_Subnormal, globals())
+split_sections(L7_Subnormal, globals())

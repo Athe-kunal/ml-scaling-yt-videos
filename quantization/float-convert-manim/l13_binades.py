@@ -1,4 +1,4 @@
-"""Lesson 11 · range in binades = log₂(max ÷ smallest): FP4 covers 3.6 — why NVFP4 scales blocks of 16."""
+"""Lesson 13 · range in binades = log₂(max ÷ smallest): FP4 covers 3.6 — why NVFP4 scales blocks of 16."""
 import math
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -9,8 +9,8 @@ LONG = {"E4M3": "FP8 E4M3", "E5M2": "FP8 E5M2", "E2M1": "FP4 E2M1"}
 ORDER = ["fp32", "bf16", "fp16", "E5M2", "E4M3", "E2M1"]
 
 
-class L11_Binades(Lesson):
-    NUM, TITLE, SUB = 11, "Range in binades", "how many powers of 2 fit"
+class L13_Binades(Lesson):
+    NUM, TITLE, SUB = 13, "Range in binades", "how many powers of 2 fit"
     SECTIONS = ["title", "count", "compare"]
     TOPICS = {"count": "binade = one power of 2", "compare": "fp32 277 … FP4 3.6"}
 
@@ -77,4 +77,4 @@ class L11_Binades(Lesson):
         self.clear_all()
 
 
-split_sections(L11_Binades, globals())
+split_sections(L13_Binades, globals())

@@ -1,4 +1,4 @@
-"""Lesson 8 · one rule for every format: value = (−1)^S × 2^(E − bias) × 1.m, bias = 2^(e−1) − 1, and the
+"""Lesson 9 · one rule for every format: value = (−1)^S × 2^(E − bias) × 1.m, bias = 2^(e−1) − 1, and the
 three exponent-field cases (all 0s · normal · all 1s), with the FP8 / FP4 exceptions."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -14,8 +14,8 @@ def formula(lead="1.m", exp=r"E - \text{bias}", size=52):
              t2c={"S": SIGN_C, exp: EXP_C, lead: MANT_C})
 
 
-class L8_General(Lesson):
-    NUM, TITLE, SUB = 8, "One rule, any format", "fp32 · fp16 · bf16 · FP8 · FP4"
+class L9_General(Lesson):
+    NUM, TITLE, SUB = 9, "One rule, any format", "fp32 · fp16 · bf16 · FP8 · FP4"
     SECTIONS = ["title", "rule", "fields"]
     TOPICS = {"rule": "one formula, six formats", "fields": "exponent field: all 0s · normal · all 1s"}
 
@@ -96,4 +96,4 @@ class L8_General(Lesson):
         self.clear_all()
 
 
-split_sections(L8_General, globals())
+split_sections(L9_General, globals())

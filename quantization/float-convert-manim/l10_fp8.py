@@ -1,4 +1,4 @@
-"""Lesson 9 · FP8: 17.125 by hand in E4M3 and E5M2 (it no longer fits → rounding), then each format's limits."""
+"""Lesson 10 · FP8: 17.125 by hand in E4M3 and E5M2 (it no longer fits → rounding), then each format's limits."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -13,8 +13,8 @@ def sci(v, d=2):
     return f"{m} × 10{toy.sup(int(e))}"
 
 
-class L9_FP8(Lesson):
-    NUM, TITLE, SUB = 9, "FP8: E4M3 and E5M2", f"{toy.dec(toy.X)} in 8 bits"
+class L10_FP8(Lesson):
+    NUM, TITLE, SUB = 10, "FP8: E4M3 and E5M2", f"{toy.dec(toy.X)} in 8 bits"
     SECTIONS = ["title", "encode", "limits"]
     TOPICS = {"encode": f"{toy.dec(toy.X)} → E4M3 · E5M2", "limits": "smallest · largest · Inf · NaN"}
 
@@ -117,4 +117,4 @@ class L9_FP8(Lesson):
         self.clear_all()
 
 
-split_sections(L9_FP8, globals())
+split_sections(L10_FP8, globals())
