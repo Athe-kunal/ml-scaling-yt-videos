@@ -31,9 +31,44 @@ FONT = "Helvetica Neue"
 SAFE_X, SAFE_Y = FRAME_X_RADIUS - 0.1, FRAME_Y_RADIUS - 0.05  # stay inside the rendered frame
 
 
+SUPS = "⁻⁰¹²³⁴⁵⁶⁷⁸⁹ᵉ"
+_PLAIN = str.maketrans(SUPS, "−0123456789e")
+
+
+def sup_text(s, font=FONT, size=34, **kw):
+    """Text with real exponents. Unicode ¹²³ come from a different glyph design than ⁴–⁹ and
+    ⁻ is a tiny hyphen, so "2⁻¹²⁶" looked like "2-12⁶". Instead: set the line with plain digits
+    and a real minus (Pango keeps the baseline), then shrink + raise each exponent run."""
+    if not any(c in SUPS for c in s):
+        return Text(s, font=font, font_size=size, **kw)
+    t = Text(s.translate(_PLAIN), font=font, font_size=size, **kw)
+    t.text = s
+    flags = [c in SUPS for c in s if not c.isspace()]
+    if len(flags) != len(t.submobjects):          # glyph ↔ char mapping unclear: leave plain
+        return t
+    k = 0.62
+    rise = 0.42 * Text("0", font=font, font_size=size).get_height()
+    i, n = 0, len(flags)
+    while i < n:
+        if not flags[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and flags[j]:
+            j += 1
+        run = VGroup(*t.submobjects[i:j])
+        w = run.get_width()
+        pull = (0.025 if s[[x for x in range(len(s)) if not s[x].isspace()][i]] == "⁻" else 0.0) * size / 34
+        run.scale(k, about_point=run.get_corner(DL)).shift(rise * UP + pull * LEFT)
+        for g in t.submobjects[j:]:
+            g.shift((w - run.get_width() + pull) * LEFT)
+        i = j
+    return t
+
+
 def T(s, size=34, color=INK, **kw):
     """Plain label (keep ≤ 6 words)."""
-    return Text(s, font=FONT, font_size=size, **kw).set_color(color)  # Text ignores color= here
+    return sup_text(s, FONT, size, **kw).set_color(color)  # Text ignores color= here
 
 
 def M(s, size=40, color=INK, t2c=None, **kw):

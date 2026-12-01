@@ -6,7 +6,7 @@ MONO = "Menlo"
 
 
 def num(s, size=40, color=INK):
-    return Text(str(s), font=FONT, font_size=size).set_color(color)
+    return sup_text(str(s), FONT, size).set_color(color)
 
 
 def bitrow(bits, size=44, color=INK, buff=0.04):

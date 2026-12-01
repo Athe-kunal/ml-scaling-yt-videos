@@ -14,7 +14,7 @@ def mn(n):
 
 
 def sci(x):
-    """9.18 × 10⁻⁴⁰"""
+    """1.84 × 10⁻³⁹"""
     m, e = f"{float(x):.2e}".split("e")
     return f"{m} × 10{toy.sup(int(e))}"
 
@@ -35,7 +35,7 @@ class L6_Subnormal(Lesson):
 
         x = M(r"x = " + S.lead + "." + S.frac + r"_2 \times 2^{" + str(S.e) + "}", 60, INK, t2c={str(S.e): BAD}).move_to([-2.2, 1.1, 0])
         approx = num(f"≈ {sci(S.x)}", 40, DIM).next_to(x, RIGHT, buff=0.6)
-        hand = num(f"by hand: ×2 table starts with {-S.e} zero bits", 32, DIM).next_to(x, DOWN, buff=0.35).align_to(x, LEFT)
+        hand = num(f"by hand: {-S.e - 1} zero bits after the point, then 1", 32, DIM).next_to(x, DOWN, buff=0.35).align_to(x, LEFT)
         self.play(Write(x), FadeIn(approx))
         self.play(FadeIn(hand))
         self.say("x is smaller than that")
@@ -106,7 +106,7 @@ class L6_Subnormal(Lesson):
             num("bits left", 32, DIM).move_to([X_SIG, 2.9, 0]),
         )
         self.play(FadeIn(head))
-        caps = {"normal": "normal: hidden 1, 24 bits", "zero": "halfway to 0 → rounds to 0"}
+        caps = {"normal": "normal: hidden 1, 24 bits", "zero": "tie: half of 2⁻¹⁴⁹ → even → 0"}
         for i, r in enumerate(toy.FADING):
             y = 2.1 - i * 0.85
             exp, man = r.bits[1:9], r.bits[9:]

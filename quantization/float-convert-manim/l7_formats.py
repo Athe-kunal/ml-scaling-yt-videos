@@ -9,8 +9,8 @@ X_NAME, X_LEFT = -6.25, -5.3
 DIFF = PINK          # anything that differs between the formats
 
 
-def sci(v):
-    m, e = f"{float(v):.1e}".split("e")
+def sci(v, d=1):
+    m, e = f"{float(v):.{d}e}".split("e")
     return f"{m} × 10{toy.sup(int(e))}"
 
 
@@ -41,7 +41,7 @@ class L7_Formats(Lesson):
                     SurroundingRectangle(bars[2].mant, stroke_color=DIFF, buff=0.06))
         self.play(ShowCreation(hl), bars[1].counts[1].animate.set_color(DIFF), bars[1].counts[2].animate.set_color(DIFF),
                   bars[2].counts[2].animate.set_color(DIFF))
-        self.say("fp16: short exponent · bf16: short mantissa", DIFF)
+        self.say("fp16: 5-bit exponent, 10-bit mantissa · bf16: 7-bit mantissa", DIFF)
         self.beat()
 
         # exponent: same E, different bias
@@ -87,7 +87,7 @@ class L7_Formats(Lesson):
         boxes = VGroup(SurroundingRectangle(hexes[0][:n], stroke_color=DIFF, buff=0.05),
                        SurroundingRectangle(hexes[2], stroke_color=DIFF, buff=0.05))
         self.play(FadeOut(bars[0].counts), FadeOut(top), GrowFromCenter(br), FadeIn(brl), ShowCreation(boxes))
-        self.say(f"bf16 = top half of fp32: {toy.CMP[2].hex}", DIFF)
+        self.say(f"bf16 = fp32's top 16 bits (rounded): {toy.CMP[2].hex}", DIFF)
         self.beat()
 
         ok = VGroup(*[num("✓", 40, ACCENT).next_to(nm, LEFT, buff=0.1) for nm in names])
@@ -124,10 +124,10 @@ class L7_Formats(Lesson):
 
         def fmax(f):
             return (2 - toy.F(1, 2 ** f.mbits)) * toy.F(2) ** f.bias
-        rng = VGroup(*[num(f"{f.name} max " + (f"≈ {sci(fmax(f))}" if fmax(f) > 10 ** 6 else f"= {int(fmax(f))}"), 32,
+        rng = VGroup(*[num(f"{f.name} max " + (f"≈ {sci(fmax(f), 2)}" if fmax(f) > 10 ** 6 else f"= {int(fmax(f))}"), 32,
                            DIFF if f.name == "fp16" else SOFT) for f in toy.FMTS]).arrange(RIGHT, buff=0.8).move_to([0, -1.9, 0])
         self.play(LaggedStartMap(FadeIn, rng, lag_ratio=0.2))
-        self.say("fp16: more precise, tiny range · bf16: fp32's range", ACCENT)
+        self.say("fp16: finer than bf16, tiny range · bf16: fp32's range", ACCENT)
         self.beat()
         self.clear_all()
 

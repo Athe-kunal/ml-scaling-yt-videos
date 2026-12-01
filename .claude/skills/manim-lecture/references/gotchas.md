@@ -76,3 +76,9 @@ packing-manim). Read before writing lesson code; re-read when something renders 
   `render.py` / `manim-slides render --GL`.
 - Parallel renders need a per-process TMPDIR (Text SVG temp files collide) — render.py does this.
 - Scripts that import the app (join_check.py) must run in the app's venv: `uv run --project <app> python …`.
+
+## Browser page plays the wrong lesson (stale clips)
+`manim-slides convert` copies clips to `slides/lectures_assets/s<scene#>_<hash>.mp4` and skips names that already exist. The hash repeats across scenes (every scene's first clip shares one), so after you add/reorder lessons an old clip with the same name plays in the new slot (e.g. lesson 3's title shows where lesson 2 should be). `write_html` in render.py deletes `lectures_assets/` before converting — keep that line.
+
+## Unicode superscripts look broken in Text (2⁻¹²⁶ reads "2-12⁶")
+In Helvetica Neue, ¹²³ are Latin-1 glyphs (a different design from ⁴–⁹, which fall back to another font) and ⁻ is a tiny hyphen. `MarkupText` is broken in ManimGL 1.7.2 (missing `validate_markup_string`). Fix used in float-convert-manim/style.py `sup_text()`: render the line with plain digits and a real "−", then scale each exponent run to 0.62 and raise it (glyph i ↔ i-th non-space char). Route `T()`/`num()` through it.

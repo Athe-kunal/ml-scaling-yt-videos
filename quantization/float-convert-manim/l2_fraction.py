@@ -37,7 +37,7 @@ class L2_Fraction(Lesson):
         zero = tab.next_input(toy.FRAC_ROWS[-1].rest, ACCENT)
         stop = chip("fraction = 0 → stop", ACCENT, 30, h=0.6).next_to(zero, RIGHT, buff=0.5)
         self.play(TransformFromCopy(tab.mobs[-1][2], zero), FadeIn(stop))
-        self.say("nothing left after the point → stop")
+        self.say("1 = 1.0: nothing left after the point → stop")
         self.beat()
 
         bits_src = [tab.bit(i) for i in range(len(toy.FRAC_ROWS))]

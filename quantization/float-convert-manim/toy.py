@@ -217,7 +217,7 @@ def subnormal(lead, frac, e):
     return Subnormal(x, lead, frac, e, shift, shifted, mant23, bits, "0x%08X" % int(bits, 2))
 
 
-SUB = subnormal("1", "01", -129)                 # 1.01₂ × 2^-129 ≈ 9.18e-40
+SUB = subnormal("1", "01", -129)                 # 1.01₂ × 2^-129 ≈ 1.84e-39
 
 
 @dataclass

@@ -45,10 +45,11 @@ class L3_Repeat(Lesson):
         e = P.e
         top = VGroup(num("0.1 =", 44), bitrow("0." + P.bits[:-e + 12], 44, MANT_C), num("…", 44, PINK)).arrange(RIGHT, buff=0.2)
         top.move_to([0, 2.7, 0])
-        norm = M(r"= 1.1001100\ldots_2 \times 2^{" + str(e) + "}", 52).next_to(top, DOWN, buff=0.45)
+        norm = num(f"= 1.1001100…₂ × 2{toy.sup(e)}", 48).next_to(top, DOWN, buff=0.45)
+        ahead = num("(normalising: step 4)", 28, DIM).next_to(norm, RIGHT, buff=0.4)
         self.play(FadeIn(top))
-        self.play(Write(norm))
-        self.say(f"normalise: point moves {-e} right → × 2⁻{-e}")
+        self.play(FadeIn(norm, shift=0.1 * DOWN), FadeIn(ahead))
+        self.say(f"slide the point past the first 1: {-e} places → × 2{toy.sup(e)}")
         self.beat()
 
         kept = bitrow(P.kept, 36, MANT_C, buff=0.03)

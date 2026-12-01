@@ -215,6 +215,7 @@ packing-manim-clean:
 #   make float-convert-manim L=L2              one lesson (any part of a scene name)
 #   make float-convert-manim Q=-l              fast 480p while editing (default: auto = sized to the main screen)
 #   make float-convert-manim-html              same slides in the browser (T = contents sidebar)
+#   make float-convert-manim-qt                the manim-slides Qt player instead of the browser
 .PHONY: float-convert-manim float-convert-manim-qt float-convert-manim-html float-convert-manim-install float-convert-manim-render float-convert-manim-test float-convert-manim-clean
 FLOAT_CONVERT_MANIM_DIR := quantization/float-convert-manim
 FLOAT_CONVERT_MANIM_ARGS = $(L) --quality=$(if $(filter command line environment,$(origin Q)),$(Q),auto)

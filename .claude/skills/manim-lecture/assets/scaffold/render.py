@@ -181,6 +181,9 @@ def write_html(scenes):
     from sidebar import inject
     from style import section_scene_name
     out = HERE / "slides" / "lectures.html"
+    # convert names copied clips s<scene#>_<hash> and skips names that already exist; the hash
+    # repeats across scenes, so stale clips from an older scene order would play in the wrong place
+    shutil.rmtree(out.with_name("lectures_assets"), ignore_errors=True)
     subprocess.run([str(BIN), "convert", *scenes, str(out)], check=True)
     entries = []  # sidebar: one heading per lesson, one link per subtopic (its roadmap beat)
     for mod_name, cls_name in LESSONS:
