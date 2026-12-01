@@ -31,8 +31,8 @@ FONT = "Helvetica Neue"
 SAFE_X, SAFE_Y = FRAME_X_RADIUS - 0.1, FRAME_Y_RADIUS - 0.05  # stay inside the rendered frame
 
 
-SUPS = "⁻⁰¹²³⁴⁵⁶⁷⁸⁹ᵉ"
-_PLAIN = str.maketrans(SUPS, "−0123456789e")
+SUPS = "⁻⁰¹²³⁴⁵⁶⁷⁸⁹ᵉᴱ"
+_PLAIN = str.maketrans(SUPS, "−0123456789eE")
 
 
 def sup_text(s, font=FONT, size=34, **kw):

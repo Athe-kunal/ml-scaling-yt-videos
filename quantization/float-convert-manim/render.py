@@ -30,7 +30,8 @@ sys.path.insert(0, str(HERE))
 # (module, Lesson class) in lecture order — fill this in as lessons are written
 LESSONS = [("l0_goal", "L0_Goal"), ("l1_integer", "L1_Integer"), ("l2_fraction", "L2_Fraction"), ("l3_repeat", "L3_Repeat"),
            ("l4_exponent", "L4_Exponent"), ("l5_assemble", "L5_Assemble"), ("l6_subnormal", "L6_Subnormal"),
-           ("l7_formats", "L7_Formats")]
+           ("l7_formats", "L7_Formats"), ("l8_general", "L8_General"), ("l9_fp8", "L9_FP8"), ("l10_fp4", "L10_FP4"),
+           ("l11_binades", "L11_Binades")]
 LESSONS = [x for x in LESSONS if (HERE / f"{x[0]}.py").exists()]
 STAMPS = HERE / "slides" / ".stamps"
 BIN = Path(sys.executable).parent / "manim-slides"

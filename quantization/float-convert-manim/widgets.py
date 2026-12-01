@@ -150,3 +150,9 @@ class FmtBar:
 
     def slot(self, i, bit, color=INK):
         return Text(bit, font=MONO, font_size=self.size).set_color(color).move_to(self.cells[i])
+
+
+def fieldbits(bits, spec, size=30, buff=0.02, gap=0.16):
+    """'01011001' → 0 | 1011 | 001 in sign / exponent / mantissa colours."""
+    parts = [(bits[0], SIGN_C), (bits[1:1 + spec.ebits], EXP_C), (bits[1 + spec.ebits:], MANT_C)]
+    return VGroup(*[bitrow(b, size, c, buff=buff) for b, c in parts if b]).arrange(RIGHT, buff=gap)

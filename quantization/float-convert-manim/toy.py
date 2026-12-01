@@ -290,3 +290,122 @@ def encode_in(x, f):
 
 CMP = [encode_in(X, f) for f in FMTS]            # 17.125: exact in all three
 CMP_01 = [encode_in(F(1, 10), f) for f in FMTS]  # 0.1: rounded in all three
+
+
+# ---------------------------------------------------------------- one rule for every format (fp32 … FP8 … FP4)
+# value = (−1)^S × 2^(E − bias) × 1.m   (normal),   bias = 2^(e−1) − 1
+# value = (−1)^S × 2^(1 − bias) × 0.m   (E field all 0s: subnormal / zero)
+# E field all 1s:  "ieee" → Inf (m = 0) / NaN;  "fn" (FP8 E4M3) → normal, only S.1111.111 = NaN;  "none" (FP4) → normal
+@dataclass
+class Spec:
+    name: str
+    ebits: int
+    mbits: int
+    special: str     # ieee | fn | none
+
+    @property
+    def bias(self):
+        return 2 ** (self.ebits - 1) - 1
+
+    @property
+    def nbits(self):
+        return 1 + self.ebits + self.mbits
+
+    @property
+    def top(self):               # all-ones exponent field
+        return 2 ** self.ebits - 1
+
+
+SPECS = [Spec("fp32", 8, 23, "ieee"), Spec("fp16", 5, 10, "ieee"), Spec("bf16", 8, 7, "ieee"),
+         Spec("E4M3", 4, 3, "fn"), Spec("E5M2", 5, 2, "ieee"), Spec("E2M1", 2, 1, "none")]
+SPEC = {s.name: s for s in SPECS}
+E4M3, E5M2, E2M1 = SPEC["E4M3"], SPEC["E5M2"], SPEC["E2M1"]
+
+
+def code_value(bits, s):
+    """Decode a bit string of format s. Returns a Fraction, or 'inf' / '-inf' / 'nan'."""
+    sign, e, m = bits[0], int(bits[1:1 + s.ebits], 2), bits[1 + s.ebits:]
+    frac = sum(F(int(b), 2 ** (i + 1)) for i, b in enumerate(m))
+    if e == s.top and s.special == "ieee":
+        return "nan" if "1" in m else ("-inf" if sign == "1" else "inf")
+    if e == s.top and s.special == "fn" and "0" not in m:
+        return "nan"
+    v = frac * F(2) ** (1 - s.bias) if e == 0 else (1 + frac) * F(2) ** (e - s.bias)
+    return -v if sign == "1" else v
+
+
+def max_val(s):
+    if s.special == "ieee":                                   # top normal binade is E = top − 1
+        return (2 - F(1, 2 ** s.mbits)) * F(2) ** (s.top - 1 - s.bias)
+    if s.special == "fn":                                     # E = top, mantissa all 1s is NaN
+        return (2 - F(2, 2 ** s.mbits)) * F(2) ** (s.top - s.bias)
+    return (2 - F(1, 2 ** s.mbits)) * F(2) ** (s.top - s.bias)
+
+
+def min_sub(s):
+    return F(2) ** (1 - s.bias - s.mbits)
+
+
+def min_normal(s):
+    return F(2) ** (1 - s.bias)
+
+
+def binades(s):
+    """Range in powers of two: log2(max / smallest subnormal)."""
+    import math
+    return math.log2(max_val(s) / min_sub(s))
+
+
+def small_codes(s):
+    """All non-negative finite codes (FP8 / FP4 only): [(bits, value)] in increasing value."""
+    out = []
+    for c in range(2 ** (s.nbits - 1)):
+        b = format(c, f"0{s.nbits}b")
+        v = code_value(b, s)
+        if not isinstance(v, str):
+            out.append((b, v))
+    return out
+
+
+def encode_small(x, s):
+    """Round x to the nearest code (ties → even mantissa). Too big: Inf for ieee formats, else clamp to max."""
+    x = F(x)
+    sign = "1" if x < 0 else "0"
+    a = abs(x)
+    codes = small_codes(s)
+    if a > max_val(s):
+        if s.special == "ieee":
+            # IEEE: overflow → Inf once a reaches max + half a gap (round-to-nearest)
+            half = F(2) ** (s.top - 1 - s.bias - s.mbits - 1)
+            if a >= max_val(s) + half:
+                return sign + "1" * s.ebits + "0" * s.mbits
+        return sign + codes[-1][0][1:]
+    best = min(codes, key=lambda bv: (abs(bv[1] - a), bv[0][-1] == "1"))
+    return sign + best[0][1:]
+
+
+@dataclass
+class Small:
+    spec: Spec
+    biased: int
+    exp_bits: str
+    kept: str        # mantissa bits kept before rounding
+    cut: str         # bits that don't fit
+    up: bool         # rounded up?
+    bits: str
+    hex: str
+    value: F
+
+
+def by_hand_small(s):
+    """17.125 = 1.0001001 × 2⁴ squeezed into s (normal range): keep m bits, round the rest."""
+    kept, cut = MANT.ljust(s.mbits, "0")[:s.mbits], MANT[s.mbits:]
+    bits = encode_small(X, s)
+    up = bits[1 + s.ebits:] != kept
+    v = code_value(bits, s)
+    return Small(s, E + s.bias, format(E + s.bias, f"0{s.ebits}b"), kept, cut, up, bits,
+                 "0x%0*X" % ((s.nbits + 3) // 4, int(bits, 2)), v)
+
+
+FP8_X = [by_hand_small(E4M3), by_hand_small(E5M2)]       # 17.125 → 18 (E4M3) · 16 (E5M2)
+FP4_CODES = small_codes(E2M1)                            # 0, 0.5, 1, 1.5, 2, 3, 4, 6

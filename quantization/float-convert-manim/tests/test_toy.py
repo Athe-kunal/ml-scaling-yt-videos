@@ -130,3 +130,51 @@ def test_point_one_in_three_formats():
     assert (r32.hex, r16.hex, rbf.hex) == ("0x3DCCCCCD", "0x2E66", "0x3DCD")
     assert toy.dec(r16.value) == "0.0999755859375" and toy.dec(rbf.value) == "0.10009765625"
     assert abs(r32.value - F(1, 10)) < abs(r16.value - F(1, 10)) < abs(rbf.value - F(1, 10))
+
+
+# ---------------------------------------------------------------- general rule, FP8, FP4, binades (NVFP4 post)
+def test_bias_rule():
+    assert [s.bias for s in toy.SPECS] == [127, 15, 127, 7, 15, 1]
+
+
+def test_general_rule_matches_struct_fp32_fp16():
+    for x in [toy.X, F(1, 10), F(-3, 7), F(1, 2 ** 140)]:
+        b32 = toy.fp32_bits(x)
+        assert toy.code_value(b32, toy.SPEC["fp32"]) == toy.bits_value(b32, 8, 23)
+        b16 = toy.fmt_bits(x, 5, 10)
+        assert toy.code_value(b16, toy.SPEC["fp16"]) == F(struct.unpack(">e", struct.pack(">H", int(b16, 2)))[0])
+
+
+def test_e4m3_post_numbers():
+    assert toy.min_sub(toy.E4M3) == F(1, 512)                      # 0.001953125
+    assert toy.code_value("00000001", toy.E4M3) == F(1, 512)
+    assert toy.max_val(toy.E4M3) == 448
+    assert toy.code_value("01111110", toy.E4M3) == 448
+    assert toy.code_value("01111111", toy.E4M3) == "nan"
+    assert toy.code_value("01111000", toy.E4M3) == 256              # all-ones exponent is still a number
+
+
+def test_e5m2():
+    assert toy.max_val(toy.E5M2) == 57344
+    assert toy.code_value("01111100", toy.E5M2) == "inf"
+    assert toy.min_sub(toy.E5M2) == F(1, 2 ** 16)
+
+
+def test_e2m1_table():
+    assert [v for _, v in toy.FP4_CODES] == [0, F(1, 2), 1, F(3, 2), 2, 3, 4, 6]
+    assert toy.code_value("1111", toy.E2M1) == -6
+    # ties go to the even code, like the post's thresholds 0.25→0, 0.75→1, 2.5→2, 5→4
+    for x, want in [(F(1, 4), 0), (F(3, 4), 1), (F(5, 2), 2), (5, 4), (F(1, 10), 0), (toy.X, 6)]:
+        assert toy.code_value(toy.encode_small(x, toy.E2M1), toy.E2M1) == want
+
+
+def test_fp8_17125():
+    e4, e5 = toy.FP8_X
+    assert (e4.bits, e4.hex, e4.value, e4.up) == ("01011001", "0x59", 18, True)
+    assert (e5.bits, e5.hex, e5.value, e5.up) == ("01001100", "0x4C", 16, False)
+    assert (e4.kept, e4.cut, e5.kept, e5.cut) == ("000", "1001", "00", "01001")
+
+
+def test_binades_post_table():
+    got = {s.name: round(toy.binades(s), 1) for s in toy.SPECS}
+    assert got == {"fp32": 277.0, "fp16": 40.0, "bf16": 261.0, "E4M3": 17.8, "E5M2": 31.8, "E2M1": 3.6}
