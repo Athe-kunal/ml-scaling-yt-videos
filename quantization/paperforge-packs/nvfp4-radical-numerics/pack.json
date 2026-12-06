@@ -1,0 +1,42 @@
+{
+  "id": "nvfp4-radical-numerics",
+  "title": "NVFP4 end to end: the Radical Numerics code, block by block",
+  "paper": {
+    "title": "NVFP4 Part 1 (Radical Numerics blog) + Pretraining LLMs with NVFP4",
+    "authors": [
+      "Jerome Ku",
+      "Michael Poli",
+      "Radical Numerics"
+    ],
+    "arxiv": "2509.25149",
+    "pdf": "",
+    "code": "https://www.radicalnumerics.ai/blog/nvfp4-part1"
+  },
+  "summary": "One page, end to end: a main function nvfp4_end_to_end steps through every code block of the Radical Numerics NVFP4 post as its own function, in order — FP formats from bits, two-level NVFP4 quantisation (FP32 tensor scale + E4M3 block scale, RNE, 4-bit codes), the blockwise GEMM, the random Hadamard transform, stochastic rounding, 16×16 weight blocks, FP4 byte packing, an NVFP4 linear layer (Fprop/Dgrad/Wgrad) and converting a whole model with selective precision. 74 tests; the blog's own bugs are mutants.",
+  "depends_on": [],
+  "created": "2026-12-06",
+  "problems": [
+    {
+      "id": "01-nvfp4-end-to-end",
+      "title": "NVFP4 end to end: from bits to a trained linear layer",
+      "difficulty": "boss",
+      "runtime": "torch",
+      "concepts": [
+        "FP formats from bits",
+        "two-level scaling",
+        "RNE + 4-bit codes",
+        "blockwise GEMM",
+        "random Hadamard transform",
+        "stochastic rounding",
+        "16×16 weight blocks",
+        "Fprop / Dgrad / Wgrad",
+        "selective precision"
+      ],
+      "paper_refs": [
+        "blog: every code block",
+        "paper Eq. 1–6, §4, App. B–E"
+      ],
+      "milestone": "NVFP4"
+    }
+  ]
+}

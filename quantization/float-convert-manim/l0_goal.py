@@ -4,13 +4,13 @@ from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
 from l1_integer import L1_Integer
 from l2_fraction import L2_Fraction
-from l3_window import L3_Window
-from l4_repeat import L4_Repeat
+from l3_repeat import L3_Repeat
+from l4_window import L4_Window
 from l5_exponent import L5_Exponent
 from l6_assemble import L6_Assemble
 import toy
 
-STEPS = [L1_Integer, L2_Fraction, L3_Window, L4_Repeat, L5_Exponent, L6_Assemble]
+STEPS = [L1_Integer, L2_Fraction, L3_Repeat, L4_Window, L5_Exponent, L6_Assemble]
 
 
 class L0_Goal(Lesson):

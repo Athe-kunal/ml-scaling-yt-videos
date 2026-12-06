@@ -28,11 +28,14 @@ os.chdir(HERE)
 sys.path.insert(0, str(HERE))
 
 # (module, Lesson class) in lecture order — fill this in as lessons are written
-LESSONS = [("l0_goal", "L0_Goal"), ("l1_integer", "L1_Integer"), ("l2_fraction", "L2_Fraction"), ("l3_window", "L3_Window"),
-           ("l4_repeat", "L4_Repeat"),
+LESSONS = [("l0_goal", "L0_Goal"), ("l1_integer", "L1_Integer"), ("l2_fraction", "L2_Fraction"), ("l3_repeat", "L3_Repeat"),
+           ("l4_window", "L4_Window"),
            ("l5_exponent", "L5_Exponent"), ("l6_assemble", "L6_Assemble"), ("l7_subnormal", "L7_Subnormal"),
            ("l8_formats", "L8_Formats"), ("l9_general", "L9_General"), ("l10_fp8", "L10_FP8"), ("l11_fp4", "L11_FP4"), ("l12_windows", "L12_Windows"),
-           ("l13_binades", "L13_Binades")]
+           ("l13_binades", "L13_Binades"), ("l14_two_levels", "L14_TwoLevels"),
+           ("l15_tensor_scale", "L15_TensorScale"), ("l16_block_scale", "L16_BlockScale"), ("l17_encode", "L17_Encode"),
+           ("l18_decode", "L18_Decode"), ("l19_gemm", "L19_Gemm"), ("l20_hadamard", "L20_Hadamard"),
+           ("l21_stochastic", "L21_Stochastic"), ("l22_2d_blocks", "L22_Blocks2D"), ("l23_recipe", "L23_Recipe")]
 LESSONS = [x for x in LESSONS if (HERE / f"{x[0]}.py").exists()]
 STAMPS = HERE / "slides" / ".stamps"
 BIN = Path(sys.executable).parent / "manim-slides"
@@ -42,7 +45,7 @@ def sections():
     """[(module, scene_name, fingerprint)] in lecture order."""
     # every helper module (style.py, toy.py, widgets…) is shared: editing one re-renders everything
     shared = "".join(p.read_text() for p in sorted(HERE.glob("*.py"))
-                     if not re.match(r"l\d+_", p.name) and p.name not in ("render.py", "sidebar.py"))
+                     if not re.match(r"l\d+_", p.name) and p.name not in ("render.py", "sidebar.py", "ask_panel.py", "ask_server.py"))
     from style import section_scene_name
     out = []
     for mod_name, cls_name in LESSONS:
@@ -126,6 +129,9 @@ def main():
     ap.add_argument("--present", action="store_true", help="fullscreen browser presentation (fits any screen)")
     ap.add_argument("--qt", action="store_true", help="with --present: the manim-slides Qt player instead")
     ap.add_argument("--html", action="store_true")
+    ap.add_argument("--port", type=int, default=5199, help="with --present: port of the Ask server")
+    ap.add_argument("--answerer", choices=["chat", "cli"], default="chat",
+                    help="who answers the Ask panel: the Claude Code chat watching asks.jsonl, or a fresh claude -p")
     ap.add_argument("--no-open", action="store_true", help="with --html: write the page but don't open it")
     ap.add_argument("--force", action="store_true", help="re-render even if unchanged")
     a = ap.parse_args()
@@ -172,8 +178,9 @@ def main():
         subprocess.run([str(BIN), "present", *scenes, "--full-screen", "--aspect-ratio", "keep"])
     if a.html or (a.present and not a.qt):
         out = write_html(scenes)
-        if a.present:
-            open_fullscreen(out)
+        if a.present:  # served over http so the Ask panel (Q) can grab frames and reach claude -p
+            from ask_server import serve
+            serve(a.port, on_ready=open_fullscreen, answerer=a.answerer)
         elif not a.no_open:
             import webbrowser
             webbrowser.open(out.as_uri())
@@ -200,10 +207,9 @@ def write_html(scenes):
     return out
 
 
-def open_fullscreen(page):
+def open_fullscreen(url):
     """Present in a borderless fullscreen browser window: the browser fits and centres the
     video on whatever screen it is on (any size, any pixel density). Exit: ⌘Q / Alt+F4."""
-    url = page.as_uri()
     chrome = {"darwin": ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
               "linux": [shutil.which("google-chrome") or "", shutil.which("chromium") or ""]}.get(sys.platform, [])
     exe = next((c for c in chrome if c and Path(c).exists()), None)
@@ -211,7 +217,7 @@ def open_fullscreen(page):
         subprocess.Popen([exe, f"--app={url}", "--start-fullscreen", "--autoplay-policy=no-user-gesture-required",
                           f"--user-data-dir={HERE / 'slides' / '.browser'}", "--no-first-run",
                           "--no-default-browser-check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print("presenting fullscreen in the browser: ← → step · T contents · ⌘Q quit", flush=True)
+        print("presenting fullscreen in the browser: ← → step · T contents · Q ask · ⌘Q quit", flush=True)
     else:
         import webbrowser
         webbrowser.open(url)

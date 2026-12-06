@@ -473,3 +473,191 @@ def window(x, s):
 
 
 WINDOWS = [window(X, s) for s in SPECS]            # fp32 … E2M1
+
+
+# ---------------------------------------------------------------- NVFP4 (lessons 14–23)
+# Sources: NVIDIA "Pretraining LLMs with NVFP4" (arXiv 2509.25149, App. B) and the Radical Numerics
+# NVFP4 post. All arithmetic is exact (Fractions); the slides only print these numbers.
+FP4_MAX, E4M3_MAX = 6, 448
+NV_BLOCK = [F(s) for s in ("0.12", "-0.5", "3.1", "0.07", "-1.9", "0", "2.4", "-0.33",
+                           "0.9", "-7.2", "0.15", "1.05", "-0.6", "4.4", "0.01", "-2.2")]
+NV_AMAX_T = F(20)                                  # the whole tensor's amax (another block holds it)
+
+
+def e4m3(v):
+    """Round a positive scale to E4M3 (RNE, saturate at 448). Returns (value, 8 bits)."""
+    bits = encode_small(min(F(v), F(E4M3_MAX)), E4M3)
+    return code_value(bits, E4M3), bits
+
+
+def e2m1(v):
+    """RNE to FP4 E2M1 after clamping to ±6. Returns (value, 4 bits); −0 keeps its sign bit."""
+    v = max(min(F(v), F(FP4_MAX)), -F(FP4_MAX))
+    bits = encode_small(v, E2M1)
+    return code_value(bits, E2M1), bits
+
+
+FP4_LEVELS = [v for _, v in FP4_CODES]             # 0 … 6
+
+
+def fp4_neighbours(v):
+    """The two FP4 levels around |v| (same sign as v)."""
+    a, s = abs(F(v)), (1 if v >= 0 else -1)
+    lo = max(l for l in FP4_LEVELS if l <= a)
+    hi = min((l for l in FP4_LEVELS if l >= a), default=FP4_LEVELS[-1])
+    return s * lo, s * hi
+
+
+@dataclass
+class NV:
+    x: list
+    amax_t: F
+    s_enc: F             # 6·448 / amax_t                       (Eq. 1)
+    s_dec: F             # 1 / s_enc
+    amax_b: F
+    s_dec_b: F           # amax_b / 6                            (Eq. 2)
+    pre: F               # s_enc · s_dec_b, before E4M3
+    s_b: F               # E4M3(pre): the stored byte's value    (Eq. 3)
+    s_b_bits: str
+    s_enc_b: F           # 1 / (s_b · s_dec)
+    v: list              # x · s_enc_b
+    clamped: list        # indices where |v| > 6
+    q: list              # E2M1 values                           (Eq. 4)
+    codes: list          # 4-bit codes
+    deq: list            # q · s_b · s_dec
+    err: list
+    mse: F
+
+
+def nvfp4(x, amax_t, round_scale=True):
+    s_enc = F(FP4_MAX * E4M3_MAX) / amax_t
+    s_dec = 1 / s_enc
+    amax_b = max(abs(a) for a in x)
+    s_dec_b = amax_b / FP4_MAX
+    pre = s_enc * s_dec_b
+    s_b, s_b_bits = e4m3(pre) if round_scale else (pre, "")
+    s_enc_b = 1 / (s_b * s_dec)
+    v = [a * s_enc_b for a in x]
+    qc = [e2m1(a) for a in v]
+    q, codes = [c[0] for c in qc], [c[1] for c in qc]
+    deq = [a * s_b * s_dec for a in q]
+    err = [d - a for d, a in zip(deq, x)]
+    return NV(x, amax_t, s_enc, s_dec, amax_b, s_dec_b, pre, s_b, s_b_bits, s_enc_b, v,
+              [i for i, a in enumerate(v) if abs(a) > FP4_MAX], q, codes, deq, err,
+              sum(e * e for e in err) / len(err))
+
+
+NVX = nvfp4(NV_BLOCK, NV_AMAX_T)                  # 161.28 → 160, encode 0.84, MSE 0.0393
+NVX_EXACT = nvfp4(NV_BLOCK, NV_AMAX_T, round_scale=False)   # the same with an unrounded scale
+
+
+def mxfp4(x):
+    """MXFP4: one power-of-two scale, rounded up so the block max fits (paper App. B.4)."""
+    import math
+    amax = max(abs(a) for a in x)
+    k = math.ceil(math.log2(amax / FP4_MAX))
+    s = F(2) ** k
+    q = [e2m1(a / s)[0] for a in x]
+    deq = [a * s for a in q]
+    return s, k, q, deq, sum((d - a) ** 2 for d, a in zip(deq, x)) / len(x)
+
+
+MX = mxfp4(NV_BLOCK)                              # scale 2 → max code used is 4, MSE ≈ 0.0996
+
+# the blog's outlier figure: one scale 8/6 for 16 activations
+OUTLIER = [F(s) for s in ("0.2484", "-0.0691", "0.3238", "0.7615", "8", "-0.1171", "0.7896", "0.3837",
+                          "-4", "0.2713", "-0.2317", "-0.2329", "0.121", "-0.9566", "3", "-0.2811")]
+OUT_Q = [e2m1(a * F(6, 8))[0] for a in OUTLIER]
+OUT_DEQ = [a * F(8, 6) for a in OUT_Q]
+
+# blockwise GEMM: a second block w (its own tensor amax) · our block x
+NV_W = [F(s) for s in ("0.5", "-1.2", "0.3", "2.8", "-0.7", "1.1", "-0.2", "0.9",
+                       "-1.5", "0.4", "2.1", "-0.6", "1.3", "-0.1", "0.8", "-2.6")]
+NV_W_AMAX_T = F(5)
+NVW = nvfp4(NV_W, NV_W_AMAX_T)
+DOT_Q = sum(a * b for a, b in zip(NVX.q, NVW.q))                   # FP4 × FP4, accumulated in FP32
+DOT_BLOCK = NVX.s_b * NVW.s_b * DOT_Q                              # Eq. 5 for one block
+ALPHA = NV_AMAX_T * NV_W_AMAX_T / F(FP4_MAX * E4M3_MAX) ** 2      # tensor decode scales, once
+DOT_NV = ALPHA * DOT_BLOCK
+DOT_TRUE = sum(a * b for a, b in zip(NV_BLOCK, NV_W))
+
+
+# Hadamard: H_d entries ±1/√d (d = 4, 16 → exact ¼, ½)
+def hadamard(d):
+    h = [[F(1)]]
+    while len(h) < d:
+        h = [r + r for r in h] + [r + [-a for a in r] for r in h]
+    import math
+    k = F(1, int(math.isqrt(d)))
+    return [[a * k for a in r] for r in h]
+
+
+def rht(x, signs):
+    """x · (S·H): flip the signs of H's rows, then multiply the row vector x by it."""
+    H = hadamard(len(x))
+    SH = [[s * a for a in r] for s, r in zip(signs, H)]
+    return [sum(x[i] * SH[i][j] for i in range(len(x))) for j in range(len(x))], SH
+
+
+def rms(x):
+    import math
+    return math.sqrt(sum(float(a) ** 2 for a in x) / len(x))
+
+
+H4_X = [F(8), F(1, 2), F("-0.3"), F("0.2")]
+H4_S = [1, -1, 1, 1]
+H4_Y, H4_SH = rht(H4_X, H4_S)                      # [3.7, 4.0, 3.8, 4.5]
+H16_S = [1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1]
+H16_Y, _ = rht(NV_BLOCK, H16_S)                    # amax 7.2 → 5.6675
+NVH = nvfp4(H16_Y, NV_AMAX_T)                      # quantise in the rotated space
+
+
+# stochastic rounding: P(hi) = (v − lo)/(hi − lo)
+def sr_probs(v):
+    lo, hi = fp4_neighbours(v)
+    if lo == hi:
+        return lo, hi, F(1)
+    return lo, hi, (v - lo) / (hi - lo)
+
+
+SR_V = NVX.v[2]                                    # 2.604 → 3 w.p. 0.604
+SR_SMALL = NVX.v[0]                                # 0.1008 → 0.5 w.p. 0.2016
+
+
+def sr_running_means(v, ns=(1, 10, 100, 1000, 10000), seed=0):
+    import random
+    rnd = random.Random(seed)
+    lo, hi, p = sr_probs(v)
+    out, total, k = [], F(0), 0
+    for n in ns:
+        while k < n:
+            total += hi if rnd.random() < float(p) else lo
+            k += 1
+        out.append((n, float(total / n)))
+    return out
+
+
+SR_MEANS = sr_running_means(SR_V)
+
+# 2D vs 1D block scaling, scaled down to 4-wide blocks so the numbers fit on a slide (toy, no E4M3 step)
+W4 = [[F(s) for s in r] for r in (("0.9", "-0.2", "0.4", "1.8"), ("0.3", "2.4", "-0.5", "0.1"),
+                                  ("-1.1", "0.6", "0.2", "-0.4"), ("0.7", "-0.3", "1.5", "0.05"))]
+
+
+def q_blocks(rows):
+    """Quantise each row with its own scale amax/6 → dequantised values."""
+    out = []
+    for r in rows:
+        s = max(abs(a) for a in r) / FP4_MAX
+        out.append([e2m1(a / s)[0] * s for a in r])
+    return out
+
+
+def transpose(m):
+    return [list(c) for c in zip(*m)]
+
+
+W_ROW = q_blocks(W4)                               # fprop: blocks along rows (reduction dim of x·Wᵀ)
+W_COL = transpose(q_blocks(transpose(W4)))         # dgrad: blocks along columns
+_s2d = max(abs(a) for r in W4 for a in r) / FP4_MAX
+W_2D = [[e2m1(a / _s2d)[0] * _s2d for a in r] for r in W4]   # one 4×4 block: same either way

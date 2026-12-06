@@ -39,6 +39,7 @@ JS = """
   }
   btn.addEventListener('click', toggle);
   document.addEventListener('keydown', function(e){
+    if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;   // typing in the Ask box
     if ((e.key==='t'||e.key==='T') && !e.metaKey && !e.ctrlKey) { toggle(); }
   });
   var links=[].slice.call(toc.querySelectorAll('[data-h]'));
@@ -60,7 +61,7 @@ JS = """
 def build(entries, slides_dir: Path):
     """entries: [(lesson_label, [(scene, section_label_or_None), ...]), ...] in lecture order.
     Returns the sidebar HTML (links carry the index of the first beat of each scene)."""
-    h, rows = 0, []
+    h, rows, where = 0, [], []
     for lesson_label, scenes in entries:
         first = True
         for scene, label in scenes:
@@ -70,13 +71,17 @@ def build(entries, slides_dir: Path):
                 first = False
             if label:
                 rows.append(f'<a class="sec" data-h="{h}">{html.escape(label)}</a>')
+            where.append({"h": h, "n": n, "scene": scene, "lesson": lesson_label, "topic": label})
             h += n
     return ('<div id="toc-btn" title="Contents (T)">☰</div>'
-            '<nav id="toc"><div class="hint">click to jump · T to show/hide</div>' + "".join(rows) + "</nav>")
+            '<nav id="toc"><div class="hint">click to jump · T to show/hide</div>' + "".join(rows) + "</nav>"
+            f"<script>window.LECTURE_SCENES={json.dumps(where)};</script>")
 
 
 def inject(html_path: Path, entries, slides_dir: Path):
+    from ask_panel import ASK_CSS, ASK_HEAD, ASK_HTML, ASK_JS
     page = html_path.read_text()
-    page = page.replace("</head>", f"<style>{CSS}</style></head>", 1)
-    page = page.replace("</body>", build(entries, slides_dir) + f"<script>{JS}</script></body>", 1)
+    page = page.replace("</head>", f"{ASK_HEAD}<style>{CSS}{ASK_CSS}</style></head>", 1)
+    page = page.replace("</body>", build(entries, slides_dir) + f"<script>{JS}</script>"
+                        f"{ASK_HTML}<script>{ASK_JS}</script></body>", 1)
     html_path.write_text(page)

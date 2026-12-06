@@ -1,4 +1,4 @@
-"""Lesson 3 · a float = sign · range · offset: 17.125 is right of 0, in the window [2⁴, 2⁵),
+"""Lesson 4 · a float = sign · range · offset: 17.125 is right of 0, in the window [2⁴, 2⁵),
 and halving that window 7 times lands exactly on it → bits 0001001 (+16 zeros = slot 589,824 of 2²³)."""
 import math
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
@@ -23,12 +23,32 @@ def interval(lo, hi):
     return VGroup(bar, l, r, mk)
 
 
+RY, RCAP_Y = 2.45, 2.0          # the fixed ruler: the whole window [16, 32), never zoomed
+
+
+def rx(v):
+    return -W / 2 + float((v - 16) / 16) * W
+
+
+def ruler(k, lo):
+    """[16, 32) cut into 2^k equal slots; the slot [lo, lo + 16/2^k) that holds 17.125 is lit."""
+    w = toy.F(16, 2 ** k)
+    hl = Rectangle(width=rx(lo + w) - rx(lo), height=0.3, stroke_width=0, fill_color=MANT_C, fill_opacity=0.45)
+    hl.move_to([(rx(lo) + rx(lo + w)) / 2, RY, 0])
+    ticks = VGroup(*[Line([rx(16 + i * w), RY - 0.15, 0], [rx(16 + i * w), RY + 0.15, 0], stroke_color=SOFT,
+                          stroke_width=1.2 if k > 4 else 2) for i in range(1, 2 ** k)])
+    bits = "".join(str(h.bit) for h in toy.HALVES[:k])
+    cap = (f"whole window [16, 32): {2 ** k} equal slots, each {toy.dec(w)} wide · bits {bits} = slot {int((lo - 16) / w)}"
+           if k else "the whole window [16, 32), never zoomed: 17.125 stays put")
+    return VGroup(hl, ticks, num(cap, 24, MANT_C).move_to([0, RCAP_Y, 0]))
+
+
 def bit_x(i):
     return (i - (toy.MBITS - 1) / 2) * BIT_DX
 
 
-class L3_Window(Lesson):
-    NUM, TITLE, SUB = 3, "Sign · range · offset", f"where {XS} lives on the number line"
+class L4_Window(Lesson):
+    NUM, TITLE, SUB = 4, "Sign · range · offset", f"where {XS} lives on the number line"
     SECTIONS = ["title", "sign", "range", "offset", "summary"]
     TOPICS = {"sign": "sign: which side of 0", "range": "range: between which two powers of 2",
               "offset": "offset: halve the window, again and again", "summary": f"{XS} = + · [2⁴, 2⁵) · slot"}
@@ -104,10 +124,15 @@ class L3_Window(Lesson):
         self.clear_all()
 
     def offset(self):
-        head = num(f"inside [16, 32): offset = {XS} − 16 = {toy.dec(toy.OFFSET)}", 38).move_to([0, 2.85, 0])
+        head = num(f"inside [16, 32): offset = {XS} − 16 = {toy.dec(toy.OFFSET)}", 36).move_to([0, 3.25, 0])
         view = interval(toy.HALVES[0].lo, toy.HALVES[0].hi)
-        self.play(FadeIn(head), FadeIn(view))
-        self.say("now find it inside the window")
+        frame = Rectangle(width=W, height=0.3, stroke_color=SOFT, stroke_width=1.5).move_to([0, RY, 0])
+        ends = VGroup(num("16", 24, DIM).next_to(frame, LEFT, buff=0.15), num("32", 24, DIM).next_to(frame, RIGHT, buff=0.15))
+        pin = Line([rx(toy.X), RY - 0.24, 0], [rx(toy.X), RY + 0.24, 0], stroke_color=GOLD, stroke_width=4)
+        rul = ruler(0, 16)
+        zoom = num("zoom", 24, DIM).next_to(view[0], LEFT, buff=0.15)
+        self.play(FadeIn(head), FadeIn(view), FadeIn(frame), FadeIn(ends), FadeIn(rul), FadeIn(pin), FadeIn(zoom))
+        self.say("top: the fixed window · middle: a zoom on the half we keep")
         self.beat()
 
         slots = VGroup(*[Dot([bit_x(i), BITS_Y - 0.32, 0], radius=0.035, fill_color=RULE) for i in range(toy.MBITS)])
@@ -125,12 +150,13 @@ class L3_Window(Lesson):
             self.bring_to_back(half)
             self.bring_to_back(view[0])
             d = num(str(h.bit), 40, MANT_C).move_to([bit_x(k), BITS_Y, 0])
-            self.play(Transform(g, d), FadeOut(slots[k]), run_time=0.6)
+            lo, hi = (h.mid, h.hi) if h.bit else (h.lo, h.mid)
+            self.play(Transform(g, d), FadeOut(slots[k]), Transform(rul, ruler(k + 1, lo)), run_time=0.6)
+            self.bring_to_front(pin)
             got.add(g)
             side = "right" if h.bit else "left"
             self.say(f"{XS} {'≥' if h.bit else '<'} {toy.dec(h.mid)} → {side} half → {h.bit}", MANT_C if k < 3 else SOFT)
             self.beat()
-            lo, hi = (h.mid, h.hi) if h.bit else (h.lo, h.mid)
             new = interval(lo, hi)
             self.play(half.animate.stretch_to_fit_width(W).move_to(view[0]).set_fill(opacity=0),
                       FadeOut(tick), FadeOut(mid), Transform(view, new), run_time=0.7)
@@ -171,4 +197,4 @@ class L3_Window(Lesson):
         self.clear_all()
 
 
-split_sections(L3_Window, globals())
+split_sections(L4_Window, globals())

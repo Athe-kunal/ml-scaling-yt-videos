@@ -1,4 +1,4 @@
-"""Lesson 4 · 0.1 never reaches 0: the rows repeat, so we stop when 23 mantissa bits are full."""
+"""Lesson 3 · 0.1 never reaches 0: the rows repeat, so we stop when 23 mantissa bits are full."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -8,8 +8,8 @@ import toy
 P = toy.POINT_ONE
 
 
-class L4_Repeat(Lesson):
-    NUM, TITLE, SUB = 4, "When it never stops", "0.1 repeats → fill 23 bits, round"
+class L3_Repeat(Lesson):
+    NUM, TITLE, SUB = 3, "When it never stops", "0.1 repeats → fill 23 bits, round"
     SECTIONS = ["title", "repeat", "runout"]
     TOPICS = {"repeat": "0.1: the rows come back", "runout": "out of mantissa bits → round"}
 
@@ -85,4 +85,4 @@ class L4_Repeat(Lesson):
         self.clear_all()
 
 
-split_sections(L4_Repeat, globals())
+split_sections(L3_Repeat, globals())

@@ -78,7 +78,8 @@ $(foreach l,$(filter %:auto,$(LECTURES)),$(eval $(call LECTURE_QT,$(call field,$
 help:
 	@echo "React apps:";     for a in $(APPS); do n=$${a%%:*}; p=$${a##*:}; echo "  make $$n   (:$$p)"; done
 	@echo "Manim lectures:"; for l in $(LECTURES); do echo "  make $${l%%:*}"; done
-	@echo "Extras:  make vit-fuzz · vit-inspect · vit-drills · whisper-drills · vit-drills-validate · whisper-drills-validate"
+	@echo "Drills:";         for d in $(DRILLS); do echo "  make $${d%%:*}-drills   (-validate)"; done
+	@echo "Extras:  make vit-fuzz · vit-inspect"
 
 # ------------------------------------------------------------ extras
 # Bombadil property-based UI fuzzing (start `make vit` in another terminal first)
@@ -89,18 +90,22 @@ vit-fuzz:
 vit-inspect:
 	cd vision-audio/vit-app && npx bombadil browser inspect bombadil-out
 
-# PaperForge drills from vision-audio/paperforge-packs: one server lists all packs, on its own
-# ports so it never talks to another PaperForge runner
-.PHONY: vit-drills whisper-drills vit-drills-validate whisper-drills-validate
+# PaperForge drills, one row each (name:packs-dir:pack+pack). One server lists every pack in that dir, on its
+# own ports so it never talks to another PaperForge runner.  make <name>-drills · make <name>-drills-validate
+DRILLS := \
+  vit:vision-audio/paperforge-packs:vit-clip-siglip-numpy+llava-deepstack-numpy \
+  whisper:vision-audio/paperforge-packs:whisper \
+  nvfp4:quantization/paperforge-packs:nvfp4-radical-numerics
 PAPERFORGE_DIR ?= $(HOME)/Desktop/DEV/Learning/paperforge
-PACKS := $(CURDIR)/vision-audio/paperforge-packs
 VALIDATE = $(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/skill/paper-drills/scripts/validate_pack.py
 DRILLS_APP_PORT ?= 5175
 DRILLS_RUNNER_PORT ?= 8766
-vit-drills whisper-drills:
-	PAPERFORGE_PACKS=$(PACKS) PAPERFORGE_APP_PORT=$(DRILLS_APP_PORT) PAPERFORGE_RUNNER_PORT=$(DRILLS_RUNNER_PORT) $(PAPERFORGE_DIR)/start.sh
-vit-drills-validate:
-	$(VALIDATE) $(PACKS)/vit-clip-siglip-numpy
-	$(VALIDATE) $(PACKS)/llava-deepstack-numpy
-whisper-drills-validate:
-	$(VALIDATE) $(PACKS)/whisper
+
+define DRILL
+.PHONY: $1-drills $1-drills-validate
+$1-drills:
+	PAPERFORGE_PACKS=$(CURDIR)/$2 PAPERFORGE_APP_PORT=$(DRILLS_APP_PORT) PAPERFORGE_RUNNER_PORT=$(DRILLS_RUNNER_PORT) $(PAPERFORGE_DIR)/start.sh
+$1-drills-validate:
+	set -e; for p in $(subst +, ,$3); do $(VALIDATE) $(CURDIR)/$2/$$$$p; done
+endef
+$(foreach d,$(DRILLS),$(eval $(call DRILL,$(call field,$d,1),$(call field,$d,2),$(call field,$d,3))))

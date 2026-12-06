@@ -82,3 +82,8 @@ packing-manim). Read before writing lesson code; re-read when something renders 
 
 ## Unicode superscripts look broken in Text (2⁻¹²⁶ reads "2-12⁶")
 In Helvetica Neue, ¹²³ are Latin-1 glyphs (a different design from ⁴–⁹, which fall back to another font) and ⁻ is a tiny hyphen. `MarkupText` is broken in ManimGL 1.7.2 (missing `validate_markup_string`). Fix used in float-convert-manim/style.py `sup_text()`: render the line with plain digits and a real "−", then scale each exponent run to 0.62 and raise it (glyph i ↔ i-th non-space char). Route `T()`/`num()` through it.
+
+## Tex: no `\left…\right`, no `\;` right before `\text{}`
+ManimGL 1.7.2's `Tex` re-splits the string to isolate substrings: `\left( x \right)` fails with
+"Missing delimiter", and `a \;\text{of}` fails with "Argument of \text@ has an extra }".
+Write plain `( … )`, and use `\quad\text{of}`, `\ \text{…}` or `\mathrm{block\ scale}` instead.

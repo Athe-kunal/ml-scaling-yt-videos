@@ -198,3 +198,48 @@ def test_windows_match_encoders():
     assert not w["E2M1"].has and all(x.has for n, x in w.items() if n != "E2M1")
     assert [toy.e_range(toy.SPEC[n]) for n in ("fp32", "fp16", "E4M3", "E5M2", "E2M1")] == \
         [(-126, 127), (-14, 15), (-6, 8), (-14, 15), (0, 2)]
+
+
+# ---------------------------------------------------------------- NVFP4 (lessons 14–23): numbers cross-checked
+# against the paper/blog readers' independent float32 + torch.float8_e4m3fn runs
+def test_nvfp4_block():
+    n = toy.NVX
+    assert (n.s_enc, n.pre, n.s_b, n.s_b_bits, n.s_enc_b) == (F("134.4"), F("161.28"), 160, "01110010", F("0.84"))
+    assert n.clamped == [9] and n.v[9] == F("-6.048") and n.q[9] == -6
+    assert [str(q) for q in n.q] == ["0", "-1/2", "3", "0", "-3/2", "0", "2", "-1/2", "1", "-6", "0", "1",
+                                     "-1/2", "4", "0", "-2"]
+    assert n.codes[9] == "1111" and n.codes[2] == "0101"
+    assert n.s_b * n.s_dec == F(25, 21)
+    assert abs(float(n.mse) - 0.039257) < 1e-6
+
+
+def test_blog_worked_example():
+    """The blog's own 1×16 example: encode scale 0.3997, every dequantised value."""
+    x = [F(s) for s in ("0.0", "0.25", "0.5", "0.75356", "1.251245", "3.2002", "4.5032", "15.011", "0.012",
+                        "-0.312", "-5.50055", "10.06", "-1.2526", "3.025", "2.5114", "7.0162")]
+    n = toy.nvfp4(x, max(abs(a) for a in x))
+    assert n.s_b == 448 and round(float(n.s_enc_b), 4) == 0.3997
+    blog = [0, 0, 0, 1.2509, 1.2509, 3.7528, 5.0037, 15.011, 0, 0, -5.0037, 10.0073, -1.2509, 2.5018, 2.5018, 7.5055]
+    assert all(abs(float(d) - b) <= 6e-5 for d, b in zip(n.deq, blog))   # blog prints float32, 4 places
+
+
+def test_mxfp4_and_outliers():
+    s, k, q, deq, mse = toy.MX
+    assert s == 2 and max(abs(a) for a in q) == 4 and abs(float(mse) - 0.0996) < 1e-4
+    assert sum(1 for a in toy.OUT_Q if a == 0) == 9
+
+
+def test_hadamard():
+    assert toy.H4_Y == [F("3.7"), 4, F("3.8"), F("4.5")]
+    assert abs(toy.rms(toy.H4_X) - toy.rms(toy.H4_Y)) < 1e-12
+    H = toy.hadamard(16)
+    assert all(sum(H[i][k] * H[j][k] for k in range(16)) == (1 if i == j else 0) for i in range(16) for j in range(16))
+    assert max(abs(a) for a in toy.H16_Y) == F("5.6675") and toy.NVH.s_b == 128
+    assert abs(float(toy.NVH.mse) - 0.021945) < 1e-6
+
+
+def test_sr_and_gemm():
+    assert toy.sr_probs(toy.SR_V) == (2, 3, F("0.604"))
+    assert toy.sr_probs(toy.SR_SMALL)[2] == F("0.2016")
+    assert toy.DOT_NV == sum(a * b for a, b in zip(toy.NVX.deq, toy.NVW.deq))   # Eq. 5 = dot of dequantised
+    assert toy.W_ROW != toy.W_COL
