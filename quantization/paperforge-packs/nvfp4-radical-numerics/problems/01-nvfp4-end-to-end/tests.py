@@ -5,7 +5,7 @@ import pytest
 import torch
 from torch import nn
 
-from solution import (NVFP4Linear, convert_to_nvfp4, nvfp4_end_to_end, pack_fp4, set_precision, unpack_fp4, all_values, apply_rht, binades, blockwise_quantize_nvfp4, blockwise_quantized_gemm_ref, build_hadamard_matrix, cast_from_fp4, compute_stats, decode, dequantize_fp4, dgrad, encode_fp4_codes, fp4_neighbours, fprop, get_wgrad_sign_vector, layer_precisions, max_normal, min_subnormal, nvfp4_fake_quant, nvfp4_quant, outlier_toy, precision_at, quantize_nvfp4, rht_blocks, round_to_nearest_even, stochastic_round, wgrad, wgrad_operands)
+from solution import (NVFP4Linear, cast_to_e4m3, dequantize_fp8, encode, quantize_fp8_e4m3, convert_to_nvfp4, nvfp4_end_to_end, pack_fp4, set_precision, unpack_fp4, all_values, apply_rht, binades, blockwise_quantize_nvfp4, blockwise_quantized_gemm_ref, build_hadamard_matrix, cast_from_fp4, compute_stats, decode, dequantize_fp4, dgrad, encode_fp4_codes, fp4_neighbours, fprop, get_wgrad_sign_vector, layer_precisions, max_normal, min_subnormal, nvfp4_fake_quant, nvfp4_quant, outlier_toy, precision_at, quantize_nvfp4, rht_blocks, round_to_nearest_even, stochastic_round, wgrad, wgrad_operands)
 
 
 # ============================================================ 1. FP formats from bits
@@ -76,7 +76,118 @@ def test_decode_is_sign_symmetric():
             assert (math.isnan(a) and math.isnan(c)) or c == -a, f"code {b} and its negative disagree: {a} vs {c}"
 
 
-# ============================================================ 2. Two-level scaling
+# ============================================================ 2. FP32 -> a format
+
+def s2b_e4m3_grid():
+    v = torch.tensor([decode(b, 4, 3, "fn") for b in range(127)], dtype=torch.float32)
+    return v
+
+
+def s2b_probe_values():
+    grid = s2b_e4m3_grid()
+    mids = (grid[1:] + grid[:-1]) / 2
+    g = torch.Generator().manual_seed(0)
+    rnd = torch.exp2(torch.rand(4000, generator=g) * 24 - 14)
+    v = torch.cat([grid, mids, mids.nextafter(torch.tensor(0.0)), mids.nextafter(torch.tensor(1e9)), rnd,
+                   torch.tensor([0.0, 448.0, 449.0, 463.9, 464.0, 480.0, 1e6, math.inf, 2.0 ** -10, 2.0 ** -9 * 0.5])])
+    return torch.cat([v, -v])
+
+
+@pytest.mark.parametrize("e,m,special", [(4, 3, "fn"), (5, 2, "ieee"), (2, 1, "none"), (5, 10, "ieee"), (8, 7, "ieee")])
+def test_encode_inverts_decode_on_every_code(e, m, special):
+    for b in range(2 ** (1 + e + m)):
+        v = decode(b, e, m, special)
+        if not math.isnan(v):
+            assert encode(v, e, m, special) == b, (b, v)
+
+
+def test_encode_e4m3_matches_torch_cast():
+    v = s2b_probe_values()
+    ref = v.to(torch.float8_e4m3fn).view(torch.uint8)
+    got = torch.tensor([encode(x, 4, 3, "fn", saturate=True) for x in v.tolist()], dtype=torch.uint8)
+    bad = (got != ref).nonzero()
+    assert bad.numel() == 0, [(v[i].item(), got[i].item(), ref[i].item()) for i in bad[:5, 0]]
+
+
+def test_encode_fp16_matches_numpy():
+    g = torch.Generator().manual_seed(1)
+    v = (torch.randn(3000, generator=g, dtype=torch.float64) * torch.exp2(torch.randint(-26, 17, (3000,), generator=g).double())).numpy()
+    v = np.concatenate([v, [65504.0, 65519.9, 65520.0, 1e6, 2.0 ** -25, 2.0 ** -25 * 1.5, 2.0 ** -26]])
+    ref = v.astype(np.float16).view(np.uint16).astype(int)
+    got = np.array([encode(float(x), 5, 10) for x in v])
+    assert (got == ref).all(), [(v[i], got[i], ref[i]) for i in np.nonzero(got != ref)[0][:5]]
+
+
+def test_encode_rounds_ties_to_even():
+    assert decode(encode(1.0625, 4, 3, "fn"), 4, 3, "fn") == 1.0
+    assert decode(encode(1.1875, 4, 3, "fn"), 4, 3, "fn") == 1.25
+    assert decode(encode(2.5, 2, 1, "none"), 2, 1, "none") == 2.0
+    assert decode(encode(0.25, 2, 1, "none"), 2, 1, "none") == 0.0
+
+
+def test_encode_rounding_can_carry_into_the_next_binade():
+    assert decode(encode(1.97, 4, 3, "fn"), 4, 3, "fn") == 2.0
+    assert encode(1.97, 4, 3, "fn") == 0b0_1000_000
+
+
+def test_encode_subnormals_and_underflow():
+    tiny = 2.0 ** -9
+    assert encode(tiny, 4, 3, "fn") == 1
+    assert encode(tiny * 1.5, 4, 3, "fn") == 2
+    assert encode(tiny * 0.5, 4, 3, "fn") == 0
+    assert encode(tiny * 0.51, 4, 3, "fn") == 1
+    assert encode(-0.0, 4, 3, "fn") == 0b1_0000_000
+
+
+def test_encode_overflow_rules():
+    assert encode(464.0, 4, 3, "fn") == 0b0_1111_110, "464 is a tie between 448 and 480: even mantissa wins"
+    assert encode(470.0, 4, 3, "fn") == 0b0_1111_111, "fn has no Inf: overflow is NaN"
+    assert encode(470.0, 4, 3, "fn", saturate=True) == 0b0_1111_110
+    assert encode(math.inf, 4, 3, "fn", saturate=True) == 0b0_1111_110
+    assert encode(65520.0, 5, 10) == 0x7C00 and encode(-1e9, 5, 10) == 0xFC00
+    assert encode(65520.0, 5, 10, saturate=True) == 0x7BFF
+    assert encode(7.0, 2, 1, "none") == 0b0_11_1
+    assert math.isnan(decode(encode(math.nan, 4, 3, "fn"), 4, 3, "fn"))
+
+
+def test_cast_to_e4m3_matches_torch():
+    v = s2b_probe_values()
+    got = cast_to_e4m3(v)
+    assert got.dtype == torch.float32
+    assert torch.equal(got, v.to(torch.float8_e4m3fn).float())
+    assert torch.equal(torch.signbit(cast_to_e4m3(torch.tensor([-0.0, -1e-9]))), torch.tensor([True, True]))
+    assert torch.isnan(cast_to_e4m3(torch.tensor([math.nan]))).all()
+
+
+def test_cast_to_e4m3_lands_exactly_on_the_grid():
+    v = s2b_probe_values()
+    q = cast_to_e4m3(v)
+    assert torch.equal(q.to(torch.float8_e4m3fn).float(), q), "a second cast must not move it"
+
+
+def test_fp8_per_tensor_scale_maps_amax_to_448():
+    g = torch.Generator().manual_seed(2)
+    x = torch.randn(64, 64, generator=g) * 0.01
+    q, scale_inv = quantize_fp8_e4m3(x)
+    assert q.dtype == torch.float8_e4m3fn
+    assert q.float().abs().max() == 448.0
+    assert torch.allclose(scale_inv, x.abs().max() / 448)
+    x_hat = dequantize_fp8(q, scale_inv)
+    assert torch.equal(x_hat, q.float() * scale_inv)
+    normal = x.abs() >= 2.0 ** -6 * scale_inv
+    assert ((x_hat - x).abs()[normal] <= x.abs()[normal] * 2.0 ** -4 + 1e-12).all(), "within half an E4M3 step"
+
+
+def test_fp8_scale_rescues_small_tensors():
+    x = torch.full((16,), 1e-4) * torch.arange(1, 17)
+    assert (x.to(torch.float8_e4m3fn).float() == 0).sum() > 0, "unscaled, small values underflow"
+    q, s = quantize_fp8_e4m3(x)
+    assert (dequantize_fp8(q, s) != 0).all()
+    q0, s0 = quantize_fp8_e4m3(torch.zeros(8))
+    assert torch.equal(dequantize_fp8(q0, s0), torch.zeros(8))
+
+
+# ============================================================ 3. Two-level scaling
 
 s2_GRID = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
 s2_TABLE = torch.cat([s2_GRID, -s2_GRID])
@@ -188,7 +299,7 @@ def test_input_is_not_modified():
     assert torch.equal(x, x0)
 
 
-# ============================================================ 3. Blockwise GEMM
+# ============================================================ 4. Blockwise GEMM
 
 s3_GRID = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
 
@@ -265,7 +376,7 @@ def test_out_dtype():
     assert y.dtype == torch.bfloat16
 
 
-# ============================================================ 4. Random Hadamard transform
+# ============================================================ 5. Random Hadamard transform
 
 s4_TE_SIGNS = [1, 1, 1, -1, 1, -1, -1, -1, -1, -1, -1, 1, -1, 1, -1, -1]
 
@@ -346,7 +457,7 @@ def test_rotation_keeps_energy_and_lowers_kurtosis():
     assert kurt(y) < kurt(x) / 3, f"kurtosis {kurt(x):.1f} -> {kurt(y):.1f}: mixing should make blocks more Gaussian"
 
 
-# ============================================================ 5. Stochastic rounding
+# ============================================================ 6. Stochastic rounding
 
 s5_GRID = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
 s5_N = 200_000
@@ -421,7 +532,7 @@ def test_rne_drifts_and_sr_does_not():
     assert abs(sr - exact) < 0.01 * abs(rne - exact), f"SR sum off by {sr - exact:.0f}, RNE by {rne - exact:.0f}"
 
 
-# ============================================================ 6. 2D weight blocks
+# ============================================================ 7. The NVFP4 linear layer: 2D weight blocks
 
 s6_GRID = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=torch.float64)
 
@@ -489,7 +600,7 @@ def test_2d_costs_some_accuracy():
     assert e2 > e1, f"one scale per 256 s6_weights should be coarser: mse 1x16 {e1:.4g}, 16x16 {e2:.4g}"
 
 
-# ============================================================ 7. The NVFP4 linear layer
+# ============================================================ 7. The NVFP4 linear layer: Fprop, Dgrad, Wgrad
 
 s7_GRID = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0], dtype=torch.float64)
 s7_TE_SIGNS = torch.tensor([1, 1, 1, -1, 1, -1, -1, -1, -1, -1, -1, 1, -1, 1, -1, -1], dtype=torch.float64)
@@ -646,7 +757,7 @@ def test_late_switch_to_bf16():
     assert precision_at(9_999, 10_000) == "bf16"
 
 
-# ============================================================ packing two codes per byte
+# ============================================================ 3. Two-level scaling: packing two codes per byte
 
 def test_pack_puts_the_first_code_in_the_low_nibble():
     codes = torch.tensor([[1, 2, 15, 8]], dtype=torch.uint8)
@@ -662,7 +773,7 @@ def test_unpack_inverts_pack_on_every_byte():
     assert pack_fp4(codes).shape == (4, 3, 16)
 
 
-# ============================================================ converting a model
+# ============================================================ 7. The NVFP4 linear layer: converting a model
 
 def s8_model():
     torch.manual_seed(0)
@@ -757,3 +868,15 @@ def test_end_to_end_model_is_converted_trained_and_switched_to_bf16(s0_run):
     assert {m.precision for m in r["model"] if isinstance(m, NVFP4Linear)} == {"bf16"}, "the last 18% of steps run in BF16"
     first, last = sum(r["losses"][:10]) / 10, sum(r["losses"][-10:]) / 10
     assert last < 0.2 * first, f"loss {first:.3f} -> {last:.3f}"
+
+
+def test_end_to_end_fp8_per_tensor_cast(s0_run):
+    r = s0_run
+    assert r["x_fp8"].dtype == torch.float8_e4m3fn and r["x_fp8"].float().abs().max() == 448.0
+    assert torch.equal(r["x_fp8"].float(), (r["x"] * (448 / r["x"].abs().max())).to(torch.float8_e4m3fn).float())
+    assert torch.equal(r["x_fp8_hat"], r["x_fp8"].float() * r["x_scale_inv"])
+
+
+def test_same_seed_same_run():
+    a, b = nvfp4_end_to_end(seed=3, steps=5), nvfp4_end_to_end(seed=3, steps=5)
+    assert a["losses"] == b["losses"]

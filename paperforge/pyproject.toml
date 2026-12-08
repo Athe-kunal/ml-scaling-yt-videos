@@ -1,0 +1,20 @@
+[project]
+name = "paperforge"
+version = "0.1.0"
+description = "Local LeetCode-style practice for ML paper implementations (runner + Python env for the packs)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.163",
+    "uvicorn>=0.54",
+    "pydantic>=2.14",
+    "pyyaml>=6.0",
+    "pytest>=9.2",
+    "numpy>=2.5",
+    "torch>=2.15",
+]
+
+[project.optional-dependencies]
+mpi = ["mpi4py>=4.1"]   # only for runtime: mpi problems; needs Open MPI (brew install open-mpi)
+
+[tool.uv]
+package = false

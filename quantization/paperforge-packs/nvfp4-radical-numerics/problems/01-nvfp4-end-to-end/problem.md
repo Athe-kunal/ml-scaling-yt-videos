@@ -14,11 +14,12 @@ This page follows the Radical Numerics post in order. Each step is one function 
 
 0. The main function: one tensor through every step, then a whole model converted and trained.
 1. Read any FP format from its bits. This is where 448 and 6 come from.
-2. Two-level scaling: quantise, round to nearest even, encode as 4-bit codes, dequantise.
-3. The blockwise FP4 GEMM.
-4. The random Hadamard transform.
-5. Stochastic rounding.
-6. The NVFP4 linear layer: Fprop, Dgrad and Wgrad, 2D weight blocks, selective precision.
+2. The other direction: cast FP32 into a format by hand (scale, round, saturate). FP8 with one per-tensor scale.
+3. Two-level scaling: quantise, round to nearest even, encode as 4-bit codes, dequantise.
+4. The blockwise FP4 GEMM.
+5. The random Hadamard transform.
+6. Stochastic rounding.
+7. The NVFP4 linear layer: Fprop, Dgrad and Wgrad, 2D weight blocks, selective precision.
 
 The blog's code has a few bugs. The tests catch each one, and they are noted in the steps below.
 
@@ -26,17 +27,18 @@ The blog's code has a few bugs. The tests catch each one, and they are noted in 
 
 ## 0. The whole conversion
 
-`nvfp4_end_to_end(seed=0, steps=200)` → dict. It only calls functions from steps 1–6:
+`nvfp4_end_to_end(seed=0, steps=200)` → dict. It seeds torch's global RNG too, because `nn.Linear` draws its init from it, so the same seed gives the same run. It only calls functions from steps 1–7:
 
 1. `all_values(2, 1, "none")` and `max_normal(4, 3, "fn")`: the E2M1 grid and 448.
-2. `x` (32×64) → `blockwise_quantize_nvfp4` → `round_to_nearest_even` → `encode_fp4_codes` → `pack_fp4`. The result is 32×32 bytes, 32×4 E4M3 scales and one FP32 amax.
-3. `unpack_fp4` → `cast_from_fp4` → `dequantize_fp4` gives `x_hat`.
-4. `quantize_nvfp4(w)` and `blockwise_quantized_gemm_ref` compute $y = x w^\top$ from the codes.
-5. `apply_rht` and `rht_blocks`: $(xH)(wH)^\top = xw^\top$.
-6. `stochastic_round` on a gradient of 0.1s gives 0 or 0.5, with mean 0.1.
-7. `convert_to_nvfp4` turns a 4-Linear MLP into `["bf16", "nvfp4", "nvfp4", "bf16"]`. Training uses Adam; once `precision_at` says so, `set_precision(model, "bf16")` switches it over.
+2. `quantize_fp8_e4m3(x)` and `dequantize_fp8`: plain FP8 with one scale per tensor, the baseline NVFP4 improves on.
+3. `x` (32×64) → `blockwise_quantize_nvfp4` → `round_to_nearest_even` → `encode_fp4_codes` → `pack_fp4`. The result is 32×32 bytes, 32×4 E4M3 scales and one FP32 amax.
+4. `unpack_fp4` → `cast_from_fp4` → `dequantize_fp4` gives `x_hat`.
+5. `quantize_nvfp4(w)` and `blockwise_quantized_gemm_ref` compute $y = x w^\top$ from the codes.
+6. `apply_rht` and `rht_blocks`: $(xH)(wH)^\top = xw^\top$.
+7. `stochastic_round` on a gradient of 0.1s gives 0 or 0.5, with mean 0.1.
+8. `convert_to_nvfp4` turns a 4-Linear MLP into `["bf16", "nvfp4", "nvfp4", "bf16"]`. Training uses Adam; once `precision_at` says so, `set_precision(model, "bf16")` switches it over.
 
-Returned keys: `e2m1, e4m3_max, x, w, encode_scales, decode_scales, global_amax, codes, packed, x_hat, y, y_exact, y_rotated, dy_sr, model, precisions, losses`.
+Returned keys: `e2m1, e4m3_max, x_fp8, x_scale_inv, x_fp8_hat, x, w, encode_scales, decode_scales, global_amax, codes, packed, x_hat, y, y_exact, y_rotated, dy_sr, model, precisions, losses`.
 
 ## 1. FP formats from bits
 
@@ -54,7 +56,29 @@ Functions:
 - `max_normal(e, m, special)`. Don't enumerate all codes.
 - `binades(e, m, special)` $= \log_2(\text{max}/\text{min subnormal})$: fp32 277, bf16 261, fp16 40, E5M2 31.8, E4M3 17.8, E2M1 3.6.
 
-## 2. Two-level scaling
+## 2. FP32 → a format: scale, round, saturate
+
+$$E = \max(\lfloor \log_2 |v| \rfloor,\ 1-\text{bias}), \qquad \text{step} = 2^{E-m}, \qquad q = \text{RNE}(|v|/\text{step})\cdot\text{step}$$
+
+Floats are symmetric around 0, so there is **no zero point**: one scale and a sign bit are enough. The step doubles in every binade, and the floor $1-\text{bias}$ keeps the subnormals on one even grid. Overflow depends on the format:
+- **ieee** → ±Inf;
+- **fn** → NaN (E4M3 has no Inf), or 448 with `saturate`. That is what `torch.to(float8_e4m3fn)` and the hardware's `satfinite` do;
+- **none** (E2M1) → saturates to 6.
+
+Functions:
+- `encode(v, e, m, special, saturate=False)` → bits. The exact inverse of `decode`:
+  - ties go to the even code;
+  - rounding can carry into the next binade (1.97 → 2.0 in E4M3);
+  - −0.0 keeps its sign; NaN → all-ones.
+- `cast_to_e4m3(x)` → FP32 values on the E4M3 grid, vectorised and saturating:
+  - `torch.frexp` gives the exponent, clamped at −6;
+  - the step is $2^{E-3}$, the rounding is `torch.round`, and the result is clamped to 448;
+  - NaN passes through.
+  - It must match `torch.to(float8_e4m3fn)` exactly. **Every NVFP4 block scale goes through this cast** in step 3.
+- `quantize_fp8_e4m3(x)` → `(q: float8_e4m3fn, scale_inv)`, with scale $= 448/\text{amax}$ so that the largest value lands on 448. Without it, small tensors underflow to 0.
+- `dequantize_fp8(q, scale_inv)` $= q \cdot \text{scale\_inv}$.
+
+## 3. Two-level scaling
 
 $$S_{enc} = \frac{6\cdot 448}{\text{amax}(x)}, \quad s_b = \text{E4M3}\Big(\frac{\text{amax}_b}{6}\, S_{enc}\Big), \quad S_{enc,b} = \frac{1}{\text{fp32}(s_b)\, S_{dec}}, \quad q = \text{RNE}\big(\text{clamp}(x\, S_{enc,b}, \pm 6)\big), \quad \hat x = q\, s_b\, S_{dec}$$
 
@@ -71,11 +95,13 @@ Functions:
 - `dequantize_fp4(qx, decode_scales, global_amax, tile_shape)`.
 - `nvfp4_fake_quant(x, tile_shape)`: quantise → RNE → dequantise.
 
+M and N must be multiples of the tile. **Scale underflow:** a block whose amax is below about $2^{-9}/448 \approx 5\cdot10^{-6}$ of the tensor amax gets an E4M3 scale of 0. The whole block is then stored as zeros, with no NaN. The blog and TransformerEngine behave the same way.
+
 **Blog example:** amax 15.011, block scale exactly 448, encode scale 0.3997. Then 3.2002 → 1.2791 → 1.5 → 3.7528.
 
 **Lesson example:** amax 7.2 in a tensor whose amax is 20. The block scale 161.28 rounds to E4M3 **160**. The encode scale is 0.84, and −7.2 → −6.048 → clamped to −6.
 
-## 3. Blockwise GEMM
+## 4. Blockwise GEMM
 
 $$y_{ij} = \alpha \sum_k s^x_{i,k}\, s^w_{j,k} \sum_{t \in k} q^x_{it} q^w_{jt}, \qquad \alpha = \frac{\text{amax}_x\, \text{amax}_w}{(6\cdot 448)^2}$$
 
@@ -91,7 +117,7 @@ Functions:
 
 The blog's GEMM can't take its own quantiser's output: it expects codes but gets values, and its scale shapes differ.
 
-## 4. Random Hadamard transform
+## 5. Random Hadamard transform
 
 $$H_{2n} = \tfrac{1}{\sqrt2}\begin{bmatrix} H_n & H_n\\ H_n & -H_n\end{bmatrix}, \qquad H = \mathrm{diag}(s)\, H_{16}, \qquad (AH)(BH)^\top = AB^\top$$
 
@@ -105,7 +131,7 @@ Functions:
 
 A measured caveat: on random data, a 16-point RHT does **not** lower reconstruction error or single-GEMM error. NVFP4's blocks of 16 already isolate local outliers. The paper's evidence for RHT on Wgrad is training loss at scale.
 
-## 5. Stochastic rounding
+## 6. Stochastic rounding
 
 $$P(\text{hi}) = \frac{v-\text{lo}}{\text{hi}-\text{lo}}, \qquad \mathbb E[\mathrm{SR}(v)] = v$$
 
@@ -117,7 +143,7 @@ Functions:
 
 The blog's version takes the two nearest values from a table that holds both +0 and −0, so 0.1 always becomes 0. The correct result is 0.5 with probability 0.2.
 
-## 6. The NVFP4 linear layer
+## 7. The NVFP4 linear layer
 
 | GEMM | computes | blocks | rounding | RHT |
 |---|---|---|---|---|
@@ -128,7 +154,8 @@ The blog's version takes the two nearest values from a table that holds both +0 
 16×16 weight tiles make $Q(W)^\top = Q(W^\top)$, so forward and backward use the same weights.
 
 Functions:
-- `nvfp4_quant(x, tile_shape, rounding="rne"|"sr", generator)`.
+- `nvfp4_quant(x, tile_shape, rounding="rne"|"sr", generator)`: any other `rounding` is an error.
+- The token count T must be a multiple of 16: Wgrad rotates and quantises along tokens.
 - `fprop(x, w)` → `(y, wq)`.
 - `dgrad(dy, wq, generator)`.
 - `wgrad_operands(x, dy, generator)` → `(a, b)`: `a` is (N, T), `b` is (K, T).
@@ -148,8 +175,10 @@ Functions:
 
 ## What the tests check
 
-The 74 tests are grouped by step. Their names say what each one checks, for example:
+The 87 tests are grouped by step. Their names say what each one checks, for example:
 - `test_e4m3_matches_torch_on_all_256_codes`
+- `test_encode_e4m3_matches_torch_cast`
+- `test_cast_to_e4m3_matches_torch`
 - `test_blog_1x16_example_table`
 - `test_encode_scale_comes_from_the_rounded_block_scale`
 - `test_gemm_equals_the_dequantised_matmul`

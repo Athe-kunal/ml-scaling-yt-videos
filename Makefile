@@ -96,8 +96,8 @@ DRILLS := \
   vit:vision-audio/paperforge-packs:vit-clip-siglip-numpy+llava-deepstack-numpy \
   whisper:vision-audio/paperforge-packs:whisper \
   nvfp4:quantization/paperforge-packs:nvfp4-radical-numerics
-PAPERFORGE_DIR ?= $(HOME)/Desktop/DEV/Learning/paperforge
-VALIDATE = $(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/skill/paper-drills/scripts/validate_pack.py
+PAPERFORGE_DIR := $(CURDIR)/paperforge
+VALIDATE = $(PAPERFORGE_DIR)/.venv/bin/python $(PAPERFORGE_DIR)/scripts/validate_pack.py
 DRILLS_APP_PORT ?= 5175
 DRILLS_RUNNER_PORT ?= 8766
 
@@ -106,6 +106,7 @@ define DRILL
 $1-drills:
 	PAPERFORGE_PACKS=$(CURDIR)/$2 PAPERFORGE_APP_PORT=$(DRILLS_APP_PORT) PAPERFORGE_RUNNER_PORT=$(DRILLS_RUNNER_PORT) $(PAPERFORGE_DIR)/start.sh
 $1-drills-validate:
+	cd $(PAPERFORGE_DIR) && [ -x .venv/bin/python ] || uv sync --quiet
 	set -e; for p in $(subst +, ,$3); do $(VALIDATE) $(CURDIR)/$2/$$$$p; done
 endef
 $(foreach d,$(DRILLS),$(eval $(call DRILL,$(call field,$d,1),$(call field,$d,2),$(call field,$d,3))))

@@ -8,6 +8,7 @@ from torch import nn
 # ============================================================ 0. The whole conversion, step by step
 def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
     g = torch.Generator().manual_seed(seed)
+    torch.manual_seed(seed)
     x = torch.randn(32, 64, generator=g)
     w = torch.randn(48, 64, generator=g) / 8
 
@@ -15,28 +16,32 @@ def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
     e2m1 = all_values(2, 1, "none")
     e4m3_max = max_normal(4, 3, "fn")
 
-    # 2. x -> NVFP4: scale, round, encode, pack
+    # 2. FP32 -> FP8 E4M3 with one per-tensor scale
+    x_fp8, x_scale_inv = quantize_fp8_e4m3(x)
+    x_fp8_hat = dequantize_fp8(x_fp8, x_scale_inv)
+
+    # 3. x -> NVFP4: scale, round, encode, pack
     scaled_x, encode_scales, decode_scales, global_amax = blockwise_quantize_nvfp4(x)
     qx = round_to_nearest_even(scaled_x)
     codes = encode_fp4_codes(qx)
     packed = pack_fp4(codes)
 
-    # 3. NVFP4 -> x
+    # 4. NVFP4 -> x
     x_hat = dequantize_fp4(cast_from_fp4(unpack_fp4(packed)), decode_scales, global_amax)
 
-    # 4. y = x wᵀ straight from the codes
+    # 5. y = x wᵀ straight from the codes
     qw, sw, amax_w = quantize_nvfp4(w)
     y = blockwise_quantized_gemm_ref(codes, qw, decode_scales, sw, global_amax, amax_w)
 
-    # 5. the Hadamard rotation cancels inside the GEMM
+    # 6. the Hadamard rotation cancels inside the GEMM
     H = apply_rht()
     y_rotated = rht_blocks(x, H) @ rht_blocks(w, H).T
 
-    # 6. stochastic rounding keeps small gradients unbiased
+    # 7. stochastic rounding keeps small gradients unbiased
     dy = torch.full((16, 64), 0.1)
     dy_sr = stochastic_round(dy, g)
 
-    # 7. convert a model and train it with the NVFP4 recipe
+    # 8. convert a model and train it with the NVFP4 recipe
     teacher = torch.randn(16, 64, generator=g) / 8
     model = nn.Sequential(nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 64), nn.ReLU(),
                           nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 16))
@@ -55,7 +60,7 @@ def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
         losses.append(loss.item())
 
     return {
-        "e2m1": e2m1, "e4m3_max": e4m3_max,
+        "e2m1": e2m1, "e4m3_max": e4m3_max, "x_fp8": x_fp8, "x_scale_inv": x_scale_inv, "x_fp8_hat": x_fp8_hat,
         "x": x, "w": w, "encode_scales": encode_scales, "decode_scales": decode_scales,
         "global_amax": global_amax, "codes": codes, "packed": packed, "x_hat": x_hat,
         "y": y, "y_exact": x @ w.T, "y_rotated": y_rotated,
@@ -100,7 +105,53 @@ def binades(e: int, m: int, special: str = "ieee") -> float:
     return math.log2(max_normal(e, m, special) / min_subnormal(e, m))
 
 
-# ============================================================ 2. Two-level scaling: quantise, round, encode, dequantise
+# ============================================================ 2. FP32 -> a format: scale, round, saturate
+def encode(v: float, e: int, m: int, special: str = "ieee", saturate: bool = False) -> int:
+    bias = 2 ** (e - 1) - 1
+    sign = (1 if math.copysign(1.0, v) < 0 else 0) << (e + m)
+    if math.isnan(v):
+        assert special != "none", "E2M1 has no NaN"
+        return 2 ** (1 + e + m) - 1
+
+    a = abs(v)
+    if a != math.inf:
+        E = max(math.frexp(a)[1] - 1, 1 - bias)
+        step = 2.0 ** (E - m)
+        a = round(a / step) * step
+
+    if a > max_normal(e, m, special):
+        if saturate or special == "none":
+            a = max_normal(e, m, special)
+        elif special == "ieee":
+            return sign | ((2 ** e - 1) << m)
+        else:
+            return sign | (2 ** (e + m) - 1)
+
+    if a < 2.0 ** (1 - bias):
+        return sign | int(a / 2.0 ** (1 - bias - m))
+    E = math.frexp(a)[1] - 1
+    return sign | ((E + bias) << m) | int(a / 2.0 ** (E - m) - 2 ** m)
+
+
+def cast_to_e4m3(x: torch.Tensor) -> torch.Tensor:
+    a = x.abs().to(torch.float32)
+    E = (torch.frexp(a).exponent - 1).clamp(min=-6)
+    step = torch.exp2((E - 3).to(torch.float32))
+    q = (torch.round(a / step) * step).clamp(max=448.0)
+    return torch.where(torch.isnan(x), x, torch.copysign(q, x))
+
+
+def quantize_fp8_e4m3(x: torch.Tensor):
+    amax = x.abs().amax()
+    scale = 448.0 / amax if amax > 0 else torch.tensor(1.0)
+    return cast_to_e4m3(x * scale).to(torch.float8_e4m3fn), 1.0 / scale
+
+
+def dequantize_fp8(q: torch.Tensor, scale_inv: torch.Tensor) -> torch.Tensor:
+    return q.to(torch.float32) * scale_inv
+
+
+# ============================================================ 3. Two-level scaling: quantise, round, encode, dequantise
 FLOAT4_E2M1_MAX = 6.0
 FLOAT8_E4M3_MAX = 448.0
 FLOAT32_MAX = torch.tensor(torch.finfo(torch.float32).max)
@@ -125,7 +176,7 @@ def blockwise_quantize_nvfp4(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE)):
     tiles = x.view(M // ty, ty, N // tx, tx)
     tile_amax = tiles.abs().amax(dim=(1, 3))
     decode_scales = tile_amax / FLOAT4_E2M1_MAX * global_encode_scale
-    decode_scales = decode_scales.clamp(max=FLOAT8_E4M3_MAX).to(torch.float8_e4m3fn)
+    decode_scales = cast_to_e4m3(decode_scales).to(torch.float8_e4m3fn)
 
     encode_scales = 1.0 / (decode_scales.to(torch.float32) * global_decode_scale)
     encode_scales = torch.minimum(encode_scales, FLOAT32_MAX)
@@ -171,7 +222,7 @@ def nvfp4_fake_quant(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE)) -> torch.
     return dequantize_fp4(round_to_nearest_even(scaled_x), decode_scales, global_amax, tile_shape)
 
 
-# ============================================================ 3. Blockwise FP4 GEMM
+# ============================================================ 4. Blockwise FP4 GEMM
 FP4_VALUES = torch.cat([FP4_POS, -FP4_POS])
 
 
@@ -210,7 +261,7 @@ def blockwise_quantized_gemm_ref(qx, qw, sx, sw, global_amax_x, global_amax_w,
     return (alpha * y).to(out_dtype)
 
 
-# ============================================================ 4. Random Hadamard transform
+# ============================================================ 5. Random Hadamard transform
 WGRAD_SIGNS = [1, 1, 1, -1, 1, -1, -1, -1, -1, -1, -1, 1, -1, 1, -1, -1]
 
 
@@ -253,7 +304,7 @@ def outlier_toy(n: int = 64, seed: int = 42) -> torch.Tensor:
     return x
 
 
-# ============================================================ 5. Stochastic rounding
+# ============================================================ 6. Stochastic rounding
 def fp4_neighbours(a: torch.Tensor):
     i = (torch.searchsorted(FP4_POS, a, right=True) - 1).clamp(max=6)
     return FP4_POS[i], FP4_POS[i + 1]
@@ -268,9 +319,10 @@ def stochastic_round(x: torch.Tensor, generator: torch.Generator = None) -> torc
     return torch.copysign(torch.where(u < p_hi, lo, hi), x)
 
 
-# ============================================================ 6. The NVFP4 linear layer: Fprop, Dgrad, Wgrad
+# ============================================================ 7. The NVFP4 linear layer: Fprop, Dgrad, Wgrad
 def nvfp4_quant(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE), rounding: str = "rne",
                 generator: torch.Generator = None) -> torch.Tensor:
+    assert rounding in ("rne", "sr")
     scaled_x, _, decode_scales, global_amax = blockwise_quantize_nvfp4(x, tile_shape)
     q = round_to_nearest_even(scaled_x) if rounding == "rne" else stochastic_round(scaled_x, generator)
     return dequantize_fp4(q, decode_scales, global_amax, tile_shape)

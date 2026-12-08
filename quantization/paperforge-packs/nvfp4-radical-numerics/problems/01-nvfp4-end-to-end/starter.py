@@ -7,12 +7,13 @@ from torch import nn
 # ============================================================ 0. The whole conversion, step by step
 def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
     # 1. the two small formats NVFP4 is built from
-    # 2. x -> NVFP4: scale, round, encode, pack
-    # 3. NVFP4 -> x
-    # 4. y = x wᵀ straight from the codes
-    # 5. the Hadamard rotation cancels inside the GEMM
-    # 6. stochastic rounding keeps small gradients unbiased
-    # 7. convert a model and train it with the NVFP4 recipe
+    # 2. FP32 -> FP8 E4M3 with one per-tensor scale
+    # 3. x -> NVFP4: scale, round, encode, pack
+    # 4. NVFP4 -> x
+    # 5. y = x wᵀ straight from the codes
+    # 6. the Hadamard rotation cancels inside the GEMM
+    # 7. stochastic rounding keeps small gradients unbiased
+    # 8. convert a model and train it with the NVFP4 recipe
     raise NotImplementedError
 
 
@@ -37,7 +38,24 @@ def binades(e: int, m: int, special: str = "ieee") -> float:
     raise NotImplementedError
 
 
-# ============================================================ 2. Two-level scaling: quantise, round, encode, dequantise
+# ============================================================ 2. FP32 -> a format: scale, round, saturate
+def encode(v: float, e: int, m: int, special: str = "ieee", saturate: bool = False) -> int:
+    raise NotImplementedError
+
+
+def cast_to_e4m3(x: torch.Tensor) -> torch.Tensor:
+    raise NotImplementedError
+
+
+def quantize_fp8_e4m3(x: torch.Tensor):
+    raise NotImplementedError
+
+
+def dequantize_fp8(q: torch.Tensor, scale_inv: torch.Tensor) -> torch.Tensor:
+    raise NotImplementedError
+
+
+# ============================================================ 3. Two-level scaling: quantise, round, encode, dequantise
 FLOAT4_E2M1_MAX = 6.0
 FLOAT8_E4M3_MAX = 448.0
 FLOAT32_MAX = torch.tensor(torch.finfo(torch.float32).max)
@@ -74,7 +92,7 @@ def nvfp4_fake_quant(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE)) -> torch.
     raise NotImplementedError
 
 
-# ============================================================ 3. Blockwise FP4 GEMM
+# ============================================================ 4. Blockwise FP4 GEMM
 FP4_VALUES = None
 
 
@@ -95,7 +113,7 @@ def blockwise_quantized_gemm_ref(qx, qw, sx, sw, global_amax_x, global_amax_w,
     raise NotImplementedError
 
 
-# ============================================================ 4. Random Hadamard transform
+# ============================================================ 5. Random Hadamard transform
 WGRAD_SIGNS = [1, 1, 1, -1, 1, -1, -1, -1, -1, -1, -1, 1, -1, 1, -1, -1]
 
 
@@ -123,7 +141,7 @@ def outlier_toy(n: int = 64, seed: int = 42) -> torch.Tensor:
     raise NotImplementedError
 
 
-# ============================================================ 5. Stochastic rounding
+# ============================================================ 6. Stochastic rounding
 def fp4_neighbours(a: torch.Tensor):
     raise NotImplementedError
 
@@ -132,7 +150,7 @@ def stochastic_round(x: torch.Tensor, generator: torch.Generator = None) -> torc
     raise NotImplementedError
 
 
-# ============================================================ 6. The NVFP4 linear layer: Fprop, Dgrad, Wgrad
+# ============================================================ 7. The NVFP4 linear layer: Fprop, Dgrad, Wgrad
 def nvfp4_quant(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE), rounding: str = "rne",
                 generator: torch.Generator = None) -> torch.Tensor:
     raise NotImplementedError
@@ -198,6 +216,7 @@ if __name__ == "__main__":
     r = nvfp4_end_to_end()
     rel = lambda a, b: ((a - b).norm() / b.norm()).item()
     print("E2M1 values", r["e2m1"][:8].tolist(), "· E4M3 max", r["e4m3_max"])
+    print("FP8 E4M3, one scale", round(r["x_scale_inv"].item(), 5), "· rel err", rel(r["x_fp8_hat"], r["x"]))
     print("x", tuple(r["x"].shape), r["x"].dtype, "->", tuple(r["packed"].shape), r["packed"].dtype,
           "+", tuple(r["decode_scales"].shape), r["decode_scales"].dtype, "+ amax", round(r["global_amax"].item(), 3))
     print("x_hat rel err", rel(r["x_hat"], r["x"]))

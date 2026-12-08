@@ -53,3 +53,11 @@ In `backward`: `dx = dgrad(...)` first, then `dw = wgrad(...)`, both from `ctx.g
 `NVFP4Linear.forward`: flatten to `(-1, in_features)`. The BF16 path is `(x.bfloat16() @ w.bfloat16().T).float()`. Add the bias after the matmul, then reshape back.
 ---
 `nvfp4_end_to_end` only calls the functions below it, in step order. In the training loop, call `set_precision(model, "bf16")` once `precision_at(step, steps)` says `"bf16"`.
+---
+`encode`: `math.frexp(a)[1] - 1` is the exact ⌊log₂ a⌋ (no float trouble from `math.log2`). Clamp it at `1 - bias` so subnormals share the bottom binade's step. Python's `round` already breaks ties to even.
+---
+After rounding, recompute the exponent from the **rounded** value: 1.97 rounds to 2.0, which sits in the next binade. Below $2^{1-\text{bias}}$ write E = 0 and M = a / 2^(1−bias−m).
+---
+`cast_to_e4m3`: `E = (torch.frexp(a).exponent - 1).clamp(min=-6)`, `step = 2^(E-3)`, `torch.round(a / step) * step`, clamp at 448, then `copysign`. Keep NaN with `torch.where(torch.isnan(x), x, …)`.
+---
+`quantize_fp8_e4m3`: scale = 448 / amax (1 if amax is 0), cast `x * scale`, store as `float8_e4m3fn`, and return `1 / scale` as `scale_inv`.
