@@ -23,7 +23,7 @@ NVIDIA's paper [arXiv 2509.25149](https://arxiv.org/abs/2509.25149) and Transfor
 | 0. Main | `nvfp4_end_to_end` | the whole post |
 | 1. FP formats from bits | `decode`, `all_values`, `min_subnormal`, `max_normal`, `binades` | blocks 1–4 |
 | 2. FP32 → a format | `encode` (inverse of `decode`: RNE, subnormals, carry, Inf/NaN/saturate), `cast_to_e4m3`, `quantize_fp8_e4m3`, `dequantize_fp8` | the E4M3 cast every block scale goes through |
-| 3. Two-level scaling | `blockwise_quantize_nvfp4`, `round_to_nearest_even`, `encode_fp4_codes`, `pack_fp4`, `unpack_fp4`, `dequantize_fp4`, `nvfp4_fake_quant` | blocks 5–7, 2D blocks |
+| 3. Two-level scaling | `blockwise_quantize_nvfp4`, `round_to_nearest_even`, `encode_fp4_codes`, `pack_fp4`, `unpack_fp4`, `dequantize_fp4`, `nvfp4_fake_quant`; the affine view with a zero point: `affine_params`, `affine_quantize`, `affine_dequantize`, `block_affine_fake_quant` | blocks 5–7, 2D blocks; zero point added for contrast (not in the post) |
 | 4. Blockwise GEMM | `FP4_VALUES`, `cast_from_fp4`, `quantize_nvfp4`, `gemm`, `blockwise_quantized_gemm_ref` | block 8 |
 | 5. Random Hadamard transform | `build_hadamard_matrix`, `get_wgrad_sign_vector`, `apply_rht`, `rht_blocks`, `compute_stats`, `outlier_toy` | blocks 9–11 |
 | 6. Stochastic rounding | `fp4_neighbours`, `stochastic_round` | block 12 |
@@ -52,11 +52,11 @@ NVIDIA's paper [arXiv 2509.25149](https://arxiv.org/abs/2509.25149) and Transfor
 
 ## Page 01 tests and mutants
 
-- 87 tests, grouped by step. `encode` and `cast_to_e4m3` must match torch and numpy bit for bit, including every tie. They reproduce the blog's own numbers:
+- 96 tests, grouped by step. `encode` and `cast_to_e4m3` must match torch and numpy bit for bit, including every tie. They reproduce the blog's own numbers:
   - the 1×16 table (amax 15.011, encode scale 0.3997);
   - the RHT toy (max/mean 10.73 → 2.45, std 1.615).
 - The lesson example: 161.28 → E4M3 160, encode scale 0.84, −7.2 clamped to −6.
-- 55 mutants, each a realistic mistake, all caught. Four are the blog's own bugs:
+- 61 mutants, each a realistic mistake, all caught. Six are zero-point mistakes (z sign flipped, half-range scale, z forgotten on dequantise, rounding before the shift, symmetric scale from x_max only, no guard for s = 0). Four are the blog's own bugs:
   - SR picks two zeros for |x| < 0.25;
   - the GEMM is fed values instead of codes;
   - `tile_y` is ignored;

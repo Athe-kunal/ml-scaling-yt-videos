@@ -5,7 +5,7 @@ import pytest
 import torch
 from torch import nn
 
-from solution import (NVFP4Linear, cast_to_e4m3, dequantize_fp8, encode, quantize_fp8_e4m3, convert_to_nvfp4, nvfp4_end_to_end, pack_fp4, set_precision, unpack_fp4, all_values, apply_rht, binades, blockwise_quantize_nvfp4, blockwise_quantized_gemm_ref, build_hadamard_matrix, cast_from_fp4, compute_stats, decode, dequantize_fp4, dgrad, encode_fp4_codes, fp4_neighbours, fprop, get_wgrad_sign_vector, layer_precisions, max_normal, min_subnormal, nvfp4_fake_quant, nvfp4_quant, outlier_toy, precision_at, quantize_nvfp4, rht_blocks, round_to_nearest_even, stochastic_round, wgrad, wgrad_operands)
+from solution import (NVFP4Linear, affine_dequantize, affine_params, affine_quantize, block_affine_fake_quant, cast_to_e4m3, dequantize_fp8, encode, quantize_fp8_e4m3, convert_to_nvfp4, nvfp4_end_to_end, pack_fp4, set_precision, unpack_fp4, all_values, apply_rht, binades, blockwise_quantize_nvfp4, blockwise_quantized_gemm_ref, build_hadamard_matrix, cast_from_fp4, compute_stats, decode, dequantize_fp4, dgrad, encode_fp4_codes, fp4_neighbours, fprop, get_wgrad_sign_vector, layer_precisions, max_normal, min_subnormal, nvfp4_fake_quant, nvfp4_quant, outlier_toy, precision_at, quantize_nvfp4, rht_blocks, round_to_nearest_even, stochastic_round, wgrad, wgrad_operands)
 
 
 # ============================================================ 1. FP formats from bits
@@ -297,6 +297,104 @@ def test_input_is_not_modified():
     x0 = x.clone()
     blockwise_quantize_nvfp4(x)
     assert torch.equal(x, x0)
+
+
+# ============================================================ 3. Two-level scaling: the affine view (scale and zero point)
+
+s3a_GRID = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
+
+
+def s3a_ref(x, symmetric):
+    """Independent reference: per block of 16, s and z from min/max, nearest FP4 value, (q - z)·s."""
+    out = torch.empty_like(x)
+    for i in range(x.shape[0]):
+        for j in range(0, x.shape[1], 16):
+            b = x[i, j:j + 16].double()
+            lo, hi = b.min(), b.max()
+            if symmetric:
+                s, z = max(abs(lo), abs(hi)) / 6, 0.0
+            else:
+                s = (hi - lo) / 12
+                s = s if s > 0 else torch.tensor(1.0, dtype=torch.float64)
+                z = -6 - lo / s
+            s = s if s > 0 else torch.tensor(1.0, dtype=torch.float64)
+            v = (b / s + z).clamp(-6, 6)
+            q = s3a_GRID.double()[(v.abs()[:, None] - s3a_GRID.double()).abs().argmin(-1)] * v.sign()
+            out[i, j:j + 16] = ((q - z) * s).float()
+    return out
+
+
+def test_symmetric_params_are_amax_over_6_with_zero_point_0():
+    s, z = affine_params(torch.tensor(-3.0), torch.tensor(1.5), symmetric=True)
+    assert s.item() == pytest.approx(0.5) and z.item() == 0.0, \
+        f"symmetric: s = max(|x_min|, |x_max|)/6 = 3/6 = 0.5 and z = 0; got s={s.item()}, z={z.item()}"
+
+
+def test_asymmetric_params_map_min_and_max_to_the_grid_ends():
+    s, z = affine_params(torch.tensor(0.2), torch.tensor(2.6), symmetric=False)
+    assert s.item() == pytest.approx(0.2, rel=1e-6), f"s = (x_max - x_min)/(6 - (-6)) = 2.4/12 = 0.2; got {s.item()}"
+    assert z.item() == pytest.approx(-7.0, rel=1e-6), f"z = q_min - x_min/s = -6 - 1 = -7; got {z.item()}"
+    assert (0.2 / s + z).item() == pytest.approx(-6.0, abs=1e-5), "x_min must land on q_min = -6"
+    assert (2.6 / s + z).item() == pytest.approx(6.0, abs=1e-5), "x_max must land on q_max = +6"
+
+
+def test_affine_quantize_lands_on_the_fp4_grid():
+    g = torch.Generator().manual_seed(3)
+    x = torch.rand(64, generator=g) * 5 + 1
+    s, z = affine_params(x.min(), x.max(), symmetric=False)
+    q = affine_quantize(x, s, z)
+    assert torch.isin(q.abs(), s3a_GRID).all(), \
+        "q must be an E2M1 value: add z BEFORE rounding, so x/s + z is what gets rounded"
+
+
+def test_asymmetric_round_trip_keeps_the_block_endpoints():
+    g = torch.Generator().manual_seed(4)
+    x = torch.rand(16, generator=g) * 3 + 2
+    s, z = affine_params(x.min(), x.max(), symmetric=False)
+    x_hat = affine_dequantize(affine_quantize(x, s, z), s, z)
+    for i in (x.argmin(), x.argmax()):
+        assert x_hat[i].item() == pytest.approx(x[i].item(), rel=1e-5), \
+            f"x_min and x_max sit exactly on ±6, so (q - z)·s must give them back; {x[i].item()} -> {x_hat[i].item()}"
+
+
+@pytest.mark.parametrize("symmetric", [True, False])
+def test_block_affine_matches_the_reference(symmetric):
+    g = torch.Generator().manual_seed(5)
+    x = torch.randn(8, 64, generator=g) * 2 + 0.7
+    got = block_affine_fake_quant(x, symmetric=symmetric)
+    ref = s3a_ref(x, symmetric)
+    assert torch.allclose(got, ref, atol=1e-5), \
+        f"{'symmetric' if symmetric else 'asymmetric'}: max diff {(got - ref).abs().max().item():.3g}; one s and z per block of 16"
+
+
+def test_constant_and_zero_blocks_are_safe():
+    x = torch.cat([torch.zeros(1, 16), torch.full((1, 16), 2.5)], dim=0)
+    for symmetric in (True, False):
+        out = block_affine_fake_quant(x, symmetric=symmetric)
+        assert torch.isfinite(out).all(), "a block with x_max == x_min gives s = 0; use s = 1 instead of dividing by 0"
+        assert torch.allclose(out[0], torch.zeros(16)), "an all-zero block must stay zero"
+    assert torch.allclose(block_affine_fake_quant(x, symmetric=False)[1], torch.full((16,), 2.5)), \
+        "asymmetric: a constant block sits on q_min and comes back exactly"
+
+
+def test_zero_point_wins_on_one_sided_and_shifted_blocks():
+    g = torch.Generator().manual_seed(6)
+    x = torch.randn(64, 256, generator=g)
+    for name, t, ratio in [("ReLU output", x.clamp(min=0), 0.6), ("shifted by +3", x + 3, 0.15)]:
+        e_sym = (block_affine_fake_quant(t, symmetric=True) - t).pow(2).mean()
+        e_asym = (block_affine_fake_quant(t, symmetric=False) - t).pow(2).mean()
+        assert e_asym < ratio * e_sym, \
+            f"{name}: asymmetric MSE {e_asym:.4g} should be < {ratio}× symmetric {e_sym:.4g}; z lets the block use all 15 values"
+
+
+def test_symmetric_affine_is_nvfp4_without_the_scale_rounding():
+    g = torch.Generator().manual_seed(7)
+    x = torch.randn(16, 64, generator=g)
+    sym = block_affine_fake_quant(x, symmetric=True)
+    nv = nvfp4_fake_quant(x)
+    assert not torch.equal(sym, nv), "NVFP4 rounds each block scale to E4M3; the FP32-scale version must differ somewhere"
+    assert (sym - x).pow(2).mean() <= (nv - x).pow(2).mean() * 1.2, \
+        "with z = 0 and an FP32 scale this is NVFP4's block step minus the E4M3 rounding: errors must be close"
 
 
 # ============================================================ 4. Blockwise GEMM
@@ -868,6 +966,16 @@ def test_end_to_end_model_is_converted_trained_and_switched_to_bf16(s0_run):
     assert {m.precision for m in r["model"] if isinstance(m, NVFP4Linear)} == {"bf16"}, "the last 18% of steps run in BF16"
     first, last = sum(r["losses"][:10]) / 10, sum(r["losses"][-10:]) / 10
     assert last < 0.2 * first, f"loss {first:.3f} -> {last:.3f}"
+
+
+def test_end_to_end_zero_point_step(s0_run):
+    r = s0_run
+    assert torch.equal(r["x_pos"], r["x"].clamp(min=0)), "step 5 quantises the ReLU of x"
+    assert torch.allclose(r["x_pos_sym"], s3a_ref(r["x_pos"], True), atol=1e-5), "x_pos_sym: symmetric, z = 0"
+    assert torch.allclose(r["x_pos_asym"], s3a_ref(r["x_pos"], False), atol=1e-5), "x_pos_asym: asymmetric, z from x_min"
+    e_sym = (r["x_pos_sym"] - r["x_pos"]).pow(2).mean()
+    e_asym = (r["x_pos_asym"] - r["x_pos"]).pow(2).mean()
+    assert e_asym < e_sym, f"the zero point should lower the error on one-sided data: {e_asym:.4g} vs {e_sym:.4g}"
 
 
 def test_end_to_end_fp8_per_tensor_cast(s0_run):

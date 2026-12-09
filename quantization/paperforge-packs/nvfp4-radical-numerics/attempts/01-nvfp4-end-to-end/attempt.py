@@ -69,8 +69,14 @@ def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
 
 # ============================================================ 1. FP formats from bits
 def decode(bits: int, e: int, m: int, special: str = "ieee") -> float:
+    # e -> exponent
+    # m -> mantissa
+    # E2M1 has e = 2
     bias = 2 ** (e-1) - 1
+    # 0101 dropped to 0
     s = (bits >> (e + m)) & 1 # to bit
+    # In decimal, 0b0101 = 5, and 5 >> 3 = 5 // 2³ = 5 // 8 = 0.
+    # [s | E | m ]
     E = (bits >> m) & (2 ** e - 1)
     M = bits & ( 2 **m - 1)
     sign = -1.0 if s else 1.0
@@ -78,9 +84,10 @@ def decode(bits: int, e: int, m: int, special: str = "ieee") -> float:
     top = E == 2 ** e - 1
     if special == "ieee" and top:
         return sign * math.inf if M == 0 else math.nan
+    # torch.float8_e4m3fn (finite and NaN)
+    # only all ones is mantissa
     if special == "fn" and top and M == 2 ** m -1:
         return math.nan
-    
     if E == 0:
         return sign * 2.0 ** (1 - bias) * (M / 2 ** m)
     return sign * 2.0 ** (E - bias) * (1 + M / 2 ** m)
@@ -99,14 +106,13 @@ def max_normal(e: int, m: int, special: str = "ieee") -> float:
     M_max = {"ieee": 2 ** m - 1, "fn": 2 ** m - 2, "none": 2 ** m - 1}[special]
     return decode((E_max << m) | M_max, e, m, special)
 
-
 def binades(e: int, m: int, special: str = "ieee") -> float:
     return math.log2(max_normal(e, m, special) / min_subnormal(e,m))
 
 
 # ============================================================ 2. FP32 -> a format: scale, round, saturate
 def encode(v: float, e: int, m: int, special: str = "ieee", saturate: bool = False) -> int:
-    raise NotImplementedError
+    
 
 
 def cast_to_e4m3(x: torch.Tensor) -> torch.Tensor:

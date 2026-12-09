@@ -15,7 +15,7 @@ This page follows the Radical Numerics post in order. Each step is one function 
 0. The main function: one tensor through every step, then a whole model converted and trained.
 1. Read any FP format from its bits. This is where 448 and 6 come from.
 2. The other direction: cast FP32 into a format by hand (scale, round, saturate). FP8 with one per-tensor scale.
-3. Two-level scaling: quantise, round to nearest even, encode as 4-bit codes, dequantise.
+3. Two-level scaling: quantise, round to nearest even, encode as 4-bit codes, dequantise. Then the affine view: one scale and one zero point per block, with NVFP4 as the case z = 0.
 4. The blockwise FP4 GEMM.
 5. The random Hadamard transform.
 6. Stochastic rounding.
@@ -33,12 +33,13 @@ The blog's code has a few bugs. The tests catch each one, and they are noted in 
 2. `quantize_fp8_e4m3(x)` and `dequantize_fp8`: plain FP8 with one scale per tensor, the baseline NVFP4 improves on.
 3. `x` (32×64) → `blockwise_quantize_nvfp4` → `round_to_nearest_even` → `encode_fp4_codes` → `pack_fp4`. The result is 32×32 bytes, 32×4 E4M3 scales and one FP32 amax.
 4. `unpack_fp4` → `cast_from_fp4` → `dequantize_fp4` gives `x_hat`.
-5. `quantize_nvfp4(w)` and `blockwise_quantized_gemm_ref` compute $y = x w^\top$ from the codes.
-6. `apply_rht` and `rht_blocks`: $(xH)(wH)^\top = xw^\top$.
-7. `stochastic_round` on a gradient of 0.1s gives 0 or 0.5, with mean 0.1.
-8. `convert_to_nvfp4` turns a 4-Linear MLP into `["bf16", "nvfp4", "nvfp4", "bf16"]`. Training uses Adam; once `precision_at` says so, `set_precision(model, "bf16")` switches it over.
+5. `x_pos = x.clamp(min=0)` (one-sided, like a ReLU output) through `block_affine_fake_quant`, once symmetric (`x_pos_sym`, z = 0) and once asymmetric (`x_pos_asym`). The zero point lowers the error.
+6. `quantize_nvfp4(w)` and `blockwise_quantized_gemm_ref` compute $y = x w^\top$ from the codes.
+7. `apply_rht` and `rht_blocks`: $(xH)(wH)^\top = xw^\top$.
+8. `stochastic_round` on a gradient of 0.1s gives 0 or 0.5, with mean 0.1.
+9. `convert_to_nvfp4` turns a 4-Linear MLP into `["bf16", "nvfp4", "nvfp4", "bf16"]`. Training uses Adam; once `precision_at` says so, `set_precision(model, "bf16")` switches it over.
 
-Returned keys: `e2m1, e4m3_max, x_fp8, x_scale_inv, x_fp8_hat, x, w, encode_scales, decode_scales, global_amax, codes, packed, x_hat, y, y_exact, y_rotated, dy_sr, model, precisions, losses`.
+Returned keys: `e2m1, e4m3_max, x_fp8, x_scale_inv, x_fp8_hat, x, w, encode_scales, decode_scales, global_amax, codes, packed, x_hat, x_pos, x_pos_sym, x_pos_asym, y, y_exact, y_rotated, dy_sr, model, precisions, losses`.
 
 ## 1. FP formats from bits
 
@@ -60,7 +61,7 @@ Functions:
 
 $$E = \max(\lfloor \log_2 |v| \rfloor,\ 1-\text{bias}), \qquad \text{step} = 2^{E-m}, \qquad q = \text{RNE}(|v|/\text{step})\cdot\text{step}$$
 
-Floats are symmetric around 0, so there is **no zero point**: one scale and a sign bit are enough. The step doubles in every binade, and the floor $1-\text{bias}$ keeps the subnormals on one even grid. Overflow depends on the format:
+Floats are symmetric around 0, so there is **no zero point**: one scale and a sign bit are enough. (Step 3 shows what a zero point would add.) The step doubles in every binade, and the floor $1-\text{bias}$ keeps the subnormals on one even grid. Overflow depends on the format:
 - **ieee** → ±Inf;
 - **fn** → NaN (E4M3 has no Inf), or 448 with `saturate`. That is what `torch.to(float8_e4m3fn)` and the hardware's `satfinite` do;
 - **none** (E2M1) → saturates to 6.
@@ -100,6 +101,32 @@ M and N must be multiples of the tile. **Scale underflow:** a block whose amax i
 **Blog example:** amax 15.011, block scale exactly 448, encode scale 0.3997. Then 3.2002 → 1.2791 → 1.5 → 3.7528.
 
 **Lesson example:** amax 7.2 in a tensor whose amax is 20. The block scale 161.28 rounds to E4M3 **160**. The encode scale is 0.84, and −7.2 → −6.048 → clamped to −6.
+
+### The affine view: scale and zero point
+
+Integer quantisers (INT8, INT4) map a block onto the grid with a scale **and** a zero point:
+
+$$q = \text{round}\Big(\frac{x}{s} + z\Big), \qquad \hat x = (q - z)\, s$$
+
+The block's range $[x_{\min}, x_{\max}]$ is mapped onto the grid's range $[q_{\min}, q_{\max}] = [-6, 6]$:
+
+| | scale $s$ | zero point $z$ |
+|---|---|---|
+| **symmetric** (NVFP4) | $\max(\lvert x_{\min}\rvert, \lvert x_{\max}\rvert) / q_{\max}$ | $0$ |
+| **asymmetric** | $(x_{\max} - x_{\min}) / (q_{\max} - q_{\min})$ | $q_{\min} - x_{\min}/s$ |
+
+NVFP4 is the symmetric row. Its $s$ is the block's decode scale $\text{amax}_b/6$, except that NVFP4 also rounds $s$ to E4M3 and splits it into two levels. The asymmetric row slides the grid so that $x_{\min}$ lands on $-6$ and $x_{\max}$ on $+6$. A one-sided block (a ReLU output, or values around +3) then uses all 15 FP4 values instead of half of them.
+
+**Why NVFP4 has no zero point anyway:**
+- The FP4 grid is dense near 0, and activations and weights are mostly centred, so z = 0 puts the dense part where the data is.
+- With a zero point, the GEMM needs correction terms ($\sum_t (q^x_t - z^x)(q^w_t - z^w)$ expands into 4 sums).
+- Here $z$ is a real number, not a grid value, so $x = 0$ is in general no longer exact. Integer formats round $z$ to an integer for exactly this reason.
+
+Functions:
+- `affine_params(x_min, x_max, q_min=-6, q_max=6, symmetric=True)` → `(s, z)` as float32 tensors. If $s = 0$ (a constant or all-zero block), use $s = 1$.
+- `affine_quantize(x, s, z)`: add $z$ **before** rounding, clamp to ±6, then `round_to_nearest_even`. The result is on the E2M1 grid.
+- `affine_dequantize(q, s, z)` $= (q - z)\,s$.
+- `block_affine_fake_quant(x, symmetric=True, block=16)`: one $(s, z)$ per row block of 16, from the block's min and max; quantise and dequantise.
 
 ## 4. Blockwise GEMM
 
@@ -175,12 +202,13 @@ Functions:
 
 ## What the tests check
 
-The 87 tests are grouped by step. Their names say what each one checks, for example:
+The 96 tests are grouped by step. Their names say what each one checks, for example:
 - `test_e4m3_matches_torch_on_all_256_codes`
 - `test_encode_e4m3_matches_torch_cast`
 - `test_cast_to_e4m3_matches_torch`
 - `test_blog_1x16_example_table`
 - `test_encode_scale_comes_from_the_rounded_block_scale`
+- `test_zero_point_wins_on_one_sided_and_shifted_blocks`
 - `test_gemm_equals_the_dequantised_matmul`
 - `test_rotation_cancels_inside_the_gemm`
 - `test_near_zero_values_sometimes_round_up_to_half`

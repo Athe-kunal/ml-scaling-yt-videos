@@ -14,6 +14,10 @@ The encode scale must come from the **rounded** E4M3 value: $S_{enc,b} = 1 / (\t
 ---
 RNE on a non-uniform grid: compute distances to the 8 magnitudes, keep the nearest; on a tie pick the one with an even index (even mantissa bit). `torch.copysign` keeps the sign, including −0.0. Codes: index into the magnitudes + 8 if `torch.signbit`.
 ---
+Zero point: pick $s$ and $z$ so the two block ends hit the two grid ends: $x_{\min}/s + z = -6$ and $x_{\max}/s + z = 6$. Subtracting the two gives $s = (x_{\max}-x_{\min})/12$; putting $s$ back into the first gives $z = -6 - x_{\min}/s$. Symmetric is $z = 0$ with $s = \text{amax}/6$.
+---
+`affine_quantize` rounds $x/s + z$, not $x/s$: the shift happens before rounding, so $q$ stays on the E2M1 grid. Dequantise with $(q - z)\,s$, undoing the shift before the scale. In `block_affine_fake_quant`, take min/max over the last axis of `x.view(M, N // 16, 16)` with `keepdim=True` so $s$ and $z$ broadcast.
+---
 `codes` are indices: `FP4_VALUES[codes.long()]`. The GEMM never sees the scaled values, only codes plus scales.
 ---
 For K block $k$, every output $(i, j)$ gets $s^x_{i,k}\, s^w_{j,k} \sum_{t \in k} q^x_{it} q^w_{jt}$. That's `torch.outer(sx[:, k], sw[:, k]) * (x_blk @ w_blk.T)`. Each block has different scales, so they must be applied before blocks are added together.

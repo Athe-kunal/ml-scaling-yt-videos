@@ -28,19 +28,24 @@ def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
     # 4. NVFP4 -> x
     x_hat = dequantize_fp4(cast_from_fp4(unpack_fp4(packed)), decode_scales, global_amax)
 
-    # 5. y = x wᵀ straight from the codes
+    # 5. the affine view of one block: scale s and zero point z (NVFP4 is z = 0)
+    x_pos = x.clamp(min=0)
+    x_pos_sym = block_affine_fake_quant(x_pos, symmetric=True)
+    x_pos_asym = block_affine_fake_quant(x_pos, symmetric=False)
+
+    # 6. y = x wᵀ straight from the codes
     qw, sw, amax_w = quantize_nvfp4(w)
     y = blockwise_quantized_gemm_ref(codes, qw, decode_scales, sw, global_amax, amax_w)
 
-    # 6. the Hadamard rotation cancels inside the GEMM
+    # 7. the Hadamard rotation cancels inside the GEMM
     H = apply_rht()
     y_rotated = rht_blocks(x, H) @ rht_blocks(w, H).T
 
-    # 7. stochastic rounding keeps small gradients unbiased
+    # 8. stochastic rounding keeps small gradients unbiased
     dy = torch.full((16, 64), 0.1)
     dy_sr = stochastic_round(dy, g)
 
-    # 8. convert a model and train it with the NVFP4 recipe
+    # 9. convert a model and train it with the NVFP4 recipe
     teacher = torch.randn(16, 64, generator=g) / 8
     model = nn.Sequential(nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 64), nn.ReLU(),
                           nn.Linear(64, 64), nn.ReLU(), nn.Linear(64, 16))
@@ -62,6 +67,7 @@ def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
         "e2m1": e2m1, "e4m3_max": e4m3_max, "x_fp8": x_fp8, "x_scale_inv": x_scale_inv, "x_fp8_hat": x_fp8_hat,
         "x": x, "w": w, "encode_scales": encode_scales, "decode_scales": decode_scales,
         "global_amax": global_amax, "codes": codes, "packed": packed, "x_hat": x_hat,
+        "x_pos": x_pos, "x_pos_sym": x_pos_sym, "x_pos_asym": x_pos_asym,
         "y": y, "y_exact": x @ w.T, "y_rotated": y_rotated,
         "dy_sr": dy_sr, "model": model, "precisions": precisions, "losses": losses,
     }
@@ -219,6 +225,35 @@ def dequantize_fp4(qx: torch.Tensor, decode_scales: torch.Tensor, global_amax: t
 def nvfp4_fake_quant(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE)) -> torch.Tensor:
     scaled_x, _, decode_scales, global_amax = blockwise_quantize_nvfp4(x, tile_shape)
     return dequantize_fp4(round_to_nearest_even(scaled_x), decode_scales, global_amax, tile_shape)
+
+
+# ---- the affine view: one scale s and one zero point z per block (NVFP4 is the case z = 0)
+def affine_params(x_min, x_max, q_min: float = -FLOAT4_E2M1_MAX, q_max: float = FLOAT4_E2M1_MAX,
+                  symmetric: bool = True):
+    x_min = torch.as_tensor(x_min, dtype=torch.float32)
+    x_max = torch.as_tensor(x_max, dtype=torch.float32)
+    if symmetric:
+        s = torch.maximum(x_min.abs(), x_max.abs()) / q_max
+    else:
+        s = (x_max - x_min) / (q_max - q_min)
+    s = torch.where(s > 0, s, torch.ones_like(s))
+    z = torch.zeros_like(s) if symmetric else q_min - x_min / s
+    return s, z
+
+
+def affine_quantize(x: torch.Tensor, s: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+    return round_to_nearest_even((x / s + z).clamp(-FLOAT4_E2M1_MAX, FLOAT4_E2M1_MAX))
+
+
+def affine_dequantize(q: torch.Tensor, s: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+    return (q - z) * s
+
+
+def block_affine_fake_quant(x: torch.Tensor, symmetric: bool = True, block: int = NVFP4_BLOCKSIZE) -> torch.Tensor:
+    M, N = x.shape
+    xb = x.to(torch.float32).view(M, N // block, block)
+    s, z = affine_params(xb.amin(-1, keepdim=True), xb.amax(-1, keepdim=True), symmetric=symmetric)
+    return affine_dequantize(affine_quantize(xb, s, z), s, z).view(M, N)
 
 
 # ============================================================ 4. Blockwise FP4 GEMM

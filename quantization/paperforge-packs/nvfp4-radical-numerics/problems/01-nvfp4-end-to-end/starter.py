@@ -10,10 +10,11 @@ def nvfp4_end_to_end(seed: int = 0, steps: int = 200) -> dict:
     # 2. FP32 -> FP8 E4M3 with one per-tensor scale
     # 3. x -> NVFP4: scale, round, encode, pack
     # 4. NVFP4 -> x
-    # 5. y = x wᵀ straight from the codes
-    # 6. the Hadamard rotation cancels inside the GEMM
-    # 7. stochastic rounding keeps small gradients unbiased
-    # 8. convert a model and train it with the NVFP4 recipe
+    # 5. the affine view of one block: scale s and zero point z (NVFP4 is z = 0)
+    # 6. y = x wᵀ straight from the codes
+    # 7. the Hadamard rotation cancels inside the GEMM
+    # 8. stochastic rounding keeps small gradients unbiased
+    # 9. convert a model and train it with the NVFP4 recipe
     raise NotImplementedError
 
 
@@ -89,6 +90,24 @@ def dequantize_fp4(qx: torch.Tensor, decode_scales: torch.Tensor, global_amax: t
 
 
 def nvfp4_fake_quant(x: torch.Tensor, tile_shape=(1, NVFP4_BLOCKSIZE)) -> torch.Tensor:
+    raise NotImplementedError
+
+
+# ---- the affine view: one scale s and one zero point z per block (NVFP4 is the case z = 0)
+def affine_params(x_min, x_max, q_min: float = -FLOAT4_E2M1_MAX, q_max: float = FLOAT4_E2M1_MAX,
+                  symmetric: bool = True):
+    raise NotImplementedError
+
+
+def affine_quantize(x: torch.Tensor, s: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+    raise NotImplementedError
+
+
+def affine_dequantize(q: torch.Tensor, s: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+    raise NotImplementedError
+
+
+def block_affine_fake_quant(x: torch.Tensor, symmetric: bool = True, block: int = NVFP4_BLOCKSIZE) -> torch.Tensor:
     raise NotImplementedError
 
 

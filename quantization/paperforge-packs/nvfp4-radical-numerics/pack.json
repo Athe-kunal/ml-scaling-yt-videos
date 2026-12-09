@@ -12,7 +12,7 @@
     "pdf": "",
     "code": "https://www.radicalnumerics.ai/blog/nvfp4-part1"
   },
-  "summary": "Page 01, end to end: a main function nvfp4_end_to_end steps through every code block of the Radical Numerics NVFP4 post as its own function, in order — FP formats from bits, two-level NVFP4 quantisation (FP32 tensor scale + E4M3 block scale, RNE, 4-bit codes), the blockwise GEMM, the random Hadamard transform, stochastic rounding, 16×16 weight blocks, FP4 byte packing, an NVFP4 linear layer (Fprop/Dgrad/Wgrad) and converting a whole model with selective precision. 87 tests; the blog's own bugs are mutants. Page 02 rebuilds the layer the TransformerEngine way (Part 2): NVFP4BlockScaling recipe, NVFP4Quantizer, NVFP4Tensor with rowwise/columnwise copies, Fprop/Dgrad/Wgrad on packed codes and scales, what is cached for backward, _Linear, autocast.",
+  "summary": "Page 01, end to end: a main function nvfp4_end_to_end steps through every code block of the Radical Numerics NVFP4 post as its own function, in order — FP formats from bits, two-level NVFP4 quantisation (FP32 tensor scale + E4M3 block scale, RNE, 4-bit codes), the affine scale + zero point view (NVFP4 as z = 0), the blockwise GEMM, the random Hadamard transform, stochastic rounding, 16×16 weight blocks, FP4 byte packing, an NVFP4 linear layer (Fprop/Dgrad/Wgrad) and converting a whole model with selective precision. 96 tests; the blog's own bugs are mutants. Page 02 rebuilds the layer the TransformerEngine way (Part 2): NVFP4BlockScaling recipe, NVFP4Quantizer, NVFP4Tensor with rowwise/columnwise copies, Fprop/Dgrad/Wgrad on packed codes and scales, what is cached for backward, _Linear, autocast.",
   "depends_on": [],
   "created": "2026-12-06",
   "problems": [
