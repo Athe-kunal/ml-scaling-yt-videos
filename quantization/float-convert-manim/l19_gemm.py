@@ -28,7 +28,7 @@ class L19_Gemm(Lesson):
     TOPICS = {"dot": "one block of a dot product: FP4 × FP4, then scales"}
 
     def dot(self):
-        src = num("paper Eq. 5 · blog: NVFP4 Blockwise GEMM", 24, DIM).move_to([0, 3.4, 0])
+        src = num("paper Eq. 5 · blockwise GEMM", 24, DIM).move_to([0, 3.4, 0])
         rx, rw = row(X.q, 2.55, ACCENT), row(W.q, 1.75, BLUE)
         lx = num("q_x", 26, ACCENT).next_to(rx, LEFT, buff=0.2)
         lw = num("q_w", 26, BLUE).next_to(rw, LEFT, buff=0.2)

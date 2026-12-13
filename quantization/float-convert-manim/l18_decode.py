@@ -21,7 +21,7 @@ class L18_Decode(Lesson):
         cols = [PINK if q == 0 and x != 0 else ACCENT for q, x in zip(N.q, N.x)]
         g = Grid16(N.q, cols)
         self.play(FadeIn(g.group), FadeIn(block_title("q (FP4)")))
-        P.head("blog dequantize_fp4 · paper Eq. 5")
+        P.head("dequantize_fp4 · paper Eq. 5")
         P.eq(r"\hat x_i = q_i \cdot \mathrm{FP32}(s_b) \cdot S_{dec}")
         self.say("decode: multiply back by both scales")
         self.beat()

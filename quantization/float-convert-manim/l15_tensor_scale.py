@@ -34,7 +34,7 @@ class L15_TensorScale(Lesson):
         g, head, ours = self.blocks()
         P = Panel(self)
         self.play(FadeIn(head), LaggedStartMap(FadeIn, g, lag_ratio=0.1), FadeIn(ours))
-        P.head("paper Eq. 1 · blog step 1–2")
+        P.head("paper Eq. 1")
         self.say("our block is one of many in the tensor")
         self.beat()
 

@@ -21,7 +21,7 @@ class L14_TwoLevels(Lesson):
         t = block_title("16 activations, one scale")
         P = Panel(self)
         self.play(FadeIn(g.group), FadeIn(t))
-        P.head("blog · the outlier problem")
+        P.head("the outlier problem")
         self.say("FP4's largest value is 6: map the block's largest to it")
         self.beat()
 
@@ -88,7 +88,7 @@ class L14_TwoLevels(Lesson):
         self.clear_all()
 
     def two(self):
-        src = num("paper §2 · blog 'Why two levels?'", 24, DIM).move_to([0, 3.35, 0])
+        src = num("paper §2", 24, DIM).move_to([0, 3.35, 0])
         self.play(FadeIn(src))
         lo, hi = float(toy.min_sub(toy.E4M3)), float(toy.max_val(toy.E4M3))
         eq = M(r"\mathrm{block\ scale} = \tfrac{\text{amax}_b}{6} \;\in\; [\,2^{-9},\ 448\,]", 44, INK).move_to([0, 2.4, 0])

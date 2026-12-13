@@ -19,7 +19,7 @@ class L22_Blocks2D(Lesson):
     def problem(self):
         eqs = VGroup(M(r"\text{fprop:}\ \ y = Q(x)\, Q(W^\top)", 40, INK), M(r"\text{dgrad:}\ \ \partial x = Q(\partial y)\, Q(W)", 40, INK))
         eqs.arrange(RIGHT, buff=1.2).move_to([0, 3.05, 0])
-        src = num("blog 'The Chain Rule Problem' · paper §4.3 — toy: blocks of 4 instead of 16", 22, DIM).move_to([0, 3.6, 0])
+        src = num("paper §4.3 — toy: blocks of 4 instead of 16", 22, DIM).move_to([0, 3.6, 0])
         self.play(FadeIn(src), FadeIn(eqs))
         self.say("each GEMM blocks its inputs along its own reduction dim")
         self.beat()

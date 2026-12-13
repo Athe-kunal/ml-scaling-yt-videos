@@ -26,7 +26,7 @@ class L20_Hadamard(Lesson):
 
     def idea(self):
         P = Panel(self)
-        P.head("blog: orthogonal mixing · paper App. C")
+        P.head("orthogonal mixing · paper App. C")
         x = cells4(toy.H4_X, 1.9, INK)
         xl = num("x", 30, SOFT).next_to(x, UP, buff=0.15)
         self.play(FadeIn(x), FadeIn(xl))

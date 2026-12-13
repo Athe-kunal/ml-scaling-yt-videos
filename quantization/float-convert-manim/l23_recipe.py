@@ -21,7 +21,7 @@ class L23_Recipe(Lesson):
     TOPICS = {"gemms": "Fprop · Dgrad · Wgrad", "layers": "what stays in BF16 / FP32", "results": "12B model, 10T tokens"}
 
     def gemms(self):
-        src = num("paper Fig. 5 · blog 'Recipe Summary'", 24, DIM).move_to([0, 3.45, 0])
+        src = num("paper Fig. 5", 24, DIM).move_to([0, 3.45, 0])
         head = VGroup(*[num(h, 28, DIM).move_to([x, 2.6, 0]) for h, x in zip(HEAD, COLS)])
         rule = Line([-6.6, 2.3, 0], [6.8, 2.3, 0], stroke_color=RULE)
         self.play(FadeIn(src), FadeIn(head), ShowCreation(rule))
@@ -43,7 +43,7 @@ class L23_Recipe(Lesson):
         self.clear_all()
 
     def layers(self):
-        src = num("paper §4.1 · App. D · App. E.2 · blog 'Selective Precision'", 24, DIM).move_to([0, 3.45, 0])
+        src = num("paper §4.1 · App. D · App. E.2", 24, DIM).move_to([0, 3.45, 0])
         groups = VGroup(
             num("kept in BF16", 32, BLUE),
             num("embeddings · output head · norms · softmax · attention QKᵀ and ·V", 28, INK),

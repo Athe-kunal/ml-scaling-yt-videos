@@ -18,7 +18,7 @@ class L16_BlockScale(Lesson):
         g = Grid16(N.x)
         P = Panel(self)
         self.play(FadeIn(g.group), FadeIn(block_title("our block")))
-        P.head("paper Eq. 2 · blog step 3")
+        P.head("paper Eq. 2")
         self.say("now look inside one block")
         self.beat()
 
@@ -30,7 +30,7 @@ class L16_BlockScale(Lesson):
         self.say("this scale would map −7.2 exactly onto −6")
         self.beat()
 
-        P.head("paper Eq. 3 · blog step 4")
+        P.head("paper Eq. 3")
         P.eq(r"S_{enc} \cdot S_{dec,b} = 134.4 \times 1.2 = 161.28", t2c={"161.28": EXP_C})
         self.say("in tensor-scaled units: 161.28, which must fit in one E4M3 byte", EXP_C)
         self.beat()

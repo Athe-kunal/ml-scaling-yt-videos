@@ -19,7 +19,7 @@ class L21_Stochastic(Lesson):
     NUM, TITLE, SUB = 21, "Stochastic rounding", "right on average, for gradients"
     SECTIONS = ["title", "bias", "sr", "where"]
     TOPICS = {"bias": "round-to-nearest is biased: 2.604 → 3 every time", "sr": "round up with probability 0.604",
-              "where": "gradients only · two flaws in the blog"}
+              "where": "gradients only · two common mistakes"}
 
     def line(self):
         ln = Line([X0, LY, 0], [X1, LY, 0], stroke_color=RULE, stroke_width=3)
@@ -77,7 +77,7 @@ class L21_Stochastic(Lesson):
         self.clear_all()
 
     def where(self):
-        src = num("paper §4.4 · App. E.3 · blog 'SR in the NVFP4 recipe'", 24, DIM).move_to([0, 3.35, 0])
+        src = num("paper §4.4 · App. E.3", 24, DIM).move_to([0, 3.35, 0])
         rows = VGroup(
             num("SR:  gradients ∂y entering Dgrad and Wgrad", 32, ACCENT),
             num("RNE:  weights and activations (SR there made training diverge)", 32, SOFT),
@@ -88,17 +88,17 @@ class L21_Stochastic(Lesson):
         self.beat()
 
         flaws = VGroup(
-            num("Two flaws in the blog:", 30, GOLD),
-            num("1. it writes P(⌈x⌉) = x − ⌊x⌋: true only when the gap is 1", 28, INK),
-            num("    use (v − lo) / (hi − lo), as its code does", 28, SOFT),
-            num(f"2. its code never rounds |v| < 0.25 up to 0.5:", 28, INK),
-            num(f"    v = {fx(toy.SR_SMALL)} should give 0.5 with P = {fx(toy.sr_probs(toy.SR_SMALL)[2])}, the code always gives 0", 28, SOFT),
+            num("Two common mistakes:", 30, GOLD),
+            num("1. P(⌈x⌉) = x − ⌊x⌋ is true only when the gap is 1", 28, INK),
+            num("    use (v − lo) / (hi − lo)", 28, SOFT),
+            num(f"2. taking the 2 nearest table entries breaks for |v| < 0.25:", 28, INK),
+            num(f"    v = {fx(toy.SR_SMALL)} should give 0.5 with P = {fx(toy.sr_probs(toy.SR_SMALL)[2])}, they are +0 and −0, so it gives 0", 28, SOFT),
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.16).move_to([0, -1.2, 0])
         self.play(FadeIn(flaws[:3]))
         self.say("FP4 gaps are 0.5, 1 or 2, not 1", GOLD)
         self.beat()
         self.play(FadeIn(flaws[3:]))
-        self.say("its neighbour list has both +0 and −0, so 0.5 is never picked", GOLD)
+        self.say("the 2 nearest entries are +0 and −0, so 0.5 is never picked", GOLD)
         self.beat()
         self.clear_all()
 
