@@ -1,4 +1,4 @@
-"""Lesson 18 · decode and measure (paper Eq. 5 implied, blog dequantize_fp4): x̂ = q · 160 · S_dec = q · 25/21,
+"""Lesson 19 · decode and measure (paper Eq. 5 implied, blog dequantize_fp4): x̂ = q · 160 · S_dec = q · 25/21,
 per-element error, MSE 0.0393, 4.5 bits per value; compared with an unrounded scale and with MXFP4."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -10,8 +10,8 @@ N, E = toy.NVX, toy.NVX_EXACT
 MX_MSE = toy.MX[4]
 
 
-class L18_Decode(Lesson):
-    NUM, TITLE, SUB = 18, "Decode and measure", "how close did 4 bits get?"
+class L19_Decode(Lesson):
+    NUM, TITLE, SUB = 19, "Decode and measure", "how close did 4 bits get?"
     SECTIONS = ["title", "decode", "error", "compare"]
     TOPICS = {"decode": "x̂ = q · 160 · S_dec = q · 25/21", "error": "per-value error · MSE 0.0393",
               "compare": "vs an unrounded scale · vs MXFP4"}
@@ -85,4 +85,4 @@ class L18_Decode(Lesson):
         self.clear_all()
 
 
-split_sections(L18_Decode, globals())
+split_sections(L19_Decode, globals())

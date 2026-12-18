@@ -1,4 +1,4 @@
-"""Lesson 19 · the blockwise GEMM (paper Eq. 5, blog 'NVFP4 Blockwise GEMM'): Σ q_x·q_w in FP32, × both
+"""Lesson 20 · the blockwise GEMM (paper Eq. 5, blog 'NVFP4 Blockwise GEMM'): Σ q_x·q_w in FP32, × both
 E4M3 block scales inside the K loop, × α = amax_x·amax_w / 2688² once at the end."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -22,8 +22,8 @@ def row(vals, y, color, size=24):
     return g
 
 
-class L19_Gemm(Lesson):
-    NUM, TITLE, SUB = 19, "The blockwise GEMM", "where the two scales are applied"
+class L20_Gemm(Lesson):
+    NUM, TITLE, SUB = 20, "The blockwise GEMM", "where the two scales are applied"
     SECTIONS = ["title", "dot"]
     TOPICS = {"dot": "one block of a dot product: FP4 × FP4, then scales"}
 
@@ -73,4 +73,4 @@ class L19_Gemm(Lesson):
         self.clear_all()
 
 
-split_sections(L19_Gemm, globals())
+split_sections(L20_Gemm, globals())

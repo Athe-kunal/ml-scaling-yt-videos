@@ -1,4 +1,4 @@
-"""Lesson 23 · the whole NVFP4 training recipe (paper §4, Fig. 5, App. D–E; blog 'Recipe Summary'):
+"""Lesson 24 · the whole NVFP4 training recipe (paper §4, Fig. 5, App. D–E; blog 'Recipe Summary'):
 per-GEMM table, what stays in high precision, the late switch to BF16, and the 12B / 10T-token results."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -15,8 +15,8 @@ ROWS = [
 ]
 
 
-class L23_Recipe(Lesson):
-    NUM, TITLE, SUB = 23, "The NVFP4 recipe", "all of it, for one linear layer"
+class L24_Recipe(Lesson):
+    NUM, TITLE, SUB = 24, "The NVFP4 recipe", "all of it, for one linear layer"
     SECTIONS = ["title", "gemms", "layers", "results"]
     TOPICS = {"gemms": "Fprop · Dgrad · Wgrad", "layers": "what stays in BF16 / FP32", "results": "12B model, 10T tokens"}
 
@@ -87,4 +87,4 @@ class L23_Recipe(Lesson):
         self.clear_all()
 
 
-split_sections(L23_Recipe, globals())
+split_sections(L24_Recipe, globals())

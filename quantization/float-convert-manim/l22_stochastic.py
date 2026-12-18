@@ -1,4 +1,4 @@
-"""Lesson 21 · stochastic rounding (paper §4.4, blog 'Stochastic Rounding'): 2.604 → 3 w.p. 0.604, → 2 w.p. 0.396,
+"""Lesson 22 · stochastic rounding (paper §4.4, blog 'Stochastic Rounding'): 2.604 → 3 w.p. 0.604, → 2 w.p. 0.396,
 unbiased on average; used on gradients only. Flags the blog's spacing-1 formula and its near-zero code bug."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -15,8 +15,8 @@ def px(v):
     return X0 + float(v - LO) / float(HI - LO) * (X1 - X0)
 
 
-class L21_Stochastic(Lesson):
-    NUM, TITLE, SUB = 21, "Stochastic rounding", "right on average, for gradients"
+class L22_Stochastic(Lesson):
+    NUM, TITLE, SUB = 22, "Stochastic rounding", "right on average, for gradients"
     SECTIONS = ["title", "bias", "sr", "where"]
     TOPICS = {"bias": "round-to-nearest is biased: 2.604 → 3 every time", "sr": "round up with probability 0.604",
               "where": "gradients only · two common mistakes"}
@@ -103,4 +103,4 @@ class L21_Stochastic(Lesson):
         self.clear_all()
 
 
-split_sections(L21_Stochastic, globals())
+split_sections(L22_Stochastic, globals())

@@ -34,8 +34,9 @@ LESSONS = [("l0_goal", "L0_Goal"), ("l1_integer", "L1_Integer"), ("l2_fraction",
            ("l8_formats", "L8_Formats"), ("l9_general", "L9_General"), ("l10_fp8", "L10_FP8"), ("l11_fp4", "L11_FP4"), ("l12_windows", "L12_Windows"),
            ("l13_binades", "L13_Binades"), ("l14_two_levels", "L14_TwoLevels"),
            ("l15_tensor_scale", "L15_TensorScale"), ("l16_block_scale", "L16_BlockScale"), ("l17_encode", "L17_Encode"),
-           ("l18_decode", "L18_Decode"), ("l19_gemm", "L19_Gemm"), ("l20_hadamard", "L20_Hadamard"),
-           ("l21_stochastic", "L21_Stochastic"), ("l22_2d_blocks", "L22_Blocks2D"), ("l23_recipe", "L23_Recipe")]
+           ("l18_pack", "L18_Pack"),
+           ("l19_decode", "L19_Decode"), ("l20_gemm", "L20_Gemm"), ("l21_hadamard", "L21_Hadamard"),
+           ("l22_stochastic", "L22_Stochastic"), ("l23_2d_blocks", "L23_Blocks2D"), ("l24_recipe", "L24_Recipe")]
 LESSONS = [x for x in LESSONS if (HERE / f"{x[0]}.py").exists()]
 STAMPS = HERE / "slides" / ".stamps"
 BIN = Path(sys.executable).parent / "manim-slides"

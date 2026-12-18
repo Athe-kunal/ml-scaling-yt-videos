@@ -1,4 +1,4 @@
-"""Lesson 20 · Random Hadamard Transform (paper §4.2 + App. C, blog 'Orthogonal mixing'): x' = x·(S·H),
+"""Lesson 21 · Random Hadamard Transform (paper §4.2 + App. C, blog 'Orthogonal mixing'): x' = x·(S·H),
 outlier energy spreads (amax 8 → 4.5, RMS kept), cancels inside the GEMM, used only on Wgrad inputs."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -18,8 +18,8 @@ def cells4(vals, y, color, x0=-5.8, w=1.2):
     return g
 
 
-class L20_Hadamard(Lesson):
-    NUM, TITLE, SUB = 20, "Random Hadamard transform", "spread the outlier before rounding"
+class L21_Hadamard(Lesson):
+    NUM, TITLE, SUB = 21, "Random Hadamard transform", "spread the outlier before rounding"
     SECTIONS = ["title", "idea", "block", "gemm"]
     TOPICS = {"idea": "4 values: H₄ spreads the outlier 8", "block": "our 16 values: amax 7.2 → 5.67",
               "gemm": "why it is free in the GEMM · where it is used"}
@@ -105,4 +105,4 @@ class L20_Hadamard(Lesson):
         self.clear_all()
 
 
-split_sections(L20_Hadamard, globals())
+split_sections(L21_Hadamard, globals())
