@@ -123,6 +123,7 @@ class Lesson(Slide):
     default_camera_config = dict(background_color=BG)
     skip_reversing = True  # reversed clips only serve the V key; ← replays the previous beat forward
     NUM, TITLE, SUB = 0, "", ""
+    NB = ""                    # the notebook section this lesson belongs to, e.g. "§3" (shown on the title)
     SECTIONS: list = []
     TOPICS: dict = {}          # section → short label for the roadmap slide
     ALL_SECTIONS = None        # set on per-section scenes so the roadmap still shows the whole lesson
@@ -208,9 +209,35 @@ class Lesson(Slide):
         num = T(f"{self.NUM}", 120, ACCENT)
         t = T(self.TITLE, 64)
         s = T(self.SUB, 32, DIM)
-        VGroup(num, t, s).arrange(DOWN, buff=0.35)
+        parts = VGroup(num, t, s)
+        if self.NB:
+            parts.add(T(f"notebook {self.NB}", 28, GOLD))
+        parts.arrange(DOWN, buff=0.35)
         self.play(FadeIn(num, scale=0.6), Write(t), run_time=1.2)
-        self.play(FadeIn(s, shift=0.2 * UP))
+        self.play(FadeIn(VGroup(*parts[2:]), shift=0.2 * UP))
+        self.beat()
+        self.clear_all()
+
+    def notebook(self, sec, title, funcs, check=None):
+        """Code cue: the slides stop here; implement these functions in that notebook section."""
+        head = T(f"notebook {sec}", 64, ACCENT)
+        sub = T(title, 32, SOFT)
+        lab = T("implement", 26, DIM)
+        chips = VGroup(*[tag(f, INK, 30) for f in funcs])
+        if len(funcs) > 5:
+            chips.arrange_in_grid(n_cols=2, h_buff=0.8, v_buff=0.2, aligned_edge=LEFT, fill_rows_first=False)
+        else:
+            chips.arrange(DOWN, aligned_edge=LEFT, buff=0.2)
+        body = VGroup(lab, chips).arrange(DOWN, aligned_edge=LEFT, buff=0.25)
+        g = VGroup(head, sub, body).arrange(DOWN, buff=0.4).move_to(0.2 * UP)
+        self.play(FadeIn(head, scale=0.8), FadeIn(sub))
+        self.play(FadeIn(lab), LaggedStartMap(FadeIn, chips, shift=0.15 * RIGHT, lag_ratio=0.15))
+        self.say("implement · run the look cells · run the check", GOLD)
+        if check:
+            c = T(check, 28, ACCENT).next_to(g, DOWN, buff=0.4)
+            self.beat()
+            self.play(FadeIn(c))
+            self.say("the look cells print the numbers from these slides", ACCENT)
         self.beat()
         self.clear_all()
 

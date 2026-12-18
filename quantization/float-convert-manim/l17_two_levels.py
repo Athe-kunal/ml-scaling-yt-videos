@@ -1,4 +1,4 @@
-"""Lesson 14 · why NVFP4 needs two scales: one scale per 16 values (outliers), an E4M3 scale instead of a
+"""Lesson 17 · why NVFP4 needs two scales: one scale per 16 values (outliers), an E4M3 scale instead of a
 power of two (MXFP4 wastes FP4's top binade), and an FP32 tensor scale (E4M3's own range is small)."""
 import math
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
@@ -10,8 +10,9 @@ import toy
 X = toy.NV_BLOCK
 
 
-class L14_TwoLevels(Lesson):
-    NUM, TITLE, SUB = 14, "NVFP4: why two scales?", "FP4 alone covers 3.6 binades"
+class L17_TwoLevels(Lesson):
+    NUM, TITLE, SUB = 17, "NVFP4: why two scales?", "FP4 alone covers 3.6 binades"
+    NB = "§5"
     SECTIONS = ["title", "outlier", "mx", "two"]
     TOPICS = {"outlier": "one scale for many values: outliers win", "mx": "MXFP4: a power-of-2 scale wastes codes",
               "two": "NVFP4: FP32 per tensor + E4M3 per 16"}
@@ -52,7 +53,7 @@ class L14_TwoLevels(Lesson):
         t = block_title("our block: 16 values")
         P = Panel(self)
         self.play(FadeIn(g.group), FadeIn(t))
-        P.head("paper App. B.4 · MXFP4: scale = a power of 2 (UE8M0)")
+        P.head("MXFP4: scale = a power of 2 (UE8M0)")
         self.say("MXFP4 stores the scale as a power of 2 only")
         self.beat()
 
@@ -78,7 +79,7 @@ class L14_TwoLevels(Lesson):
         self.say("3 and 6 are never used: the top binade is wasted", PINK)
         self.beat()
 
-        P.text("worst case amax = 3 + δ (paper B.4):", 28, SOFT)
+        P.text("worst case amax = 3 + δ:", 28, SOFT)
         P.eq(r"\log_2\tfrac{3}{0.5} = 2.58 \quad\text{of}\quad \log_2\tfrac{6}{0.5} = 3.58\ \text{binades}", 36, PINK)
         self.say("almost one binade of FP4's 3.6 lost", PINK)
         self.beat()
@@ -123,4 +124,4 @@ class L14_TwoLevels(Lesson):
         self.clear_all()
 
 
-split_sections(L14_TwoLevels, globals())
+split_sections(L17_TwoLevels, globals())

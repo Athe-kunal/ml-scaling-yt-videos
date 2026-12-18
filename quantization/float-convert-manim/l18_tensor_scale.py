@@ -1,4 +1,4 @@
-"""Lesson 15 · level 1, the FP32 tensor scale (paper Eq. 1): S_enc = 6·448 / amax_x = 2688 / 20 = 134.4,
+"""Lesson 18 · level 1, the FP32 tensor scale (paper Eq. 1): S_enc = 6·448 / amax_x = 2688 / 20 = 134.4,
 chosen so the tensor's largest block scale lands exactly on E4M3's max, 448."""
 import math
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
@@ -13,8 +13,9 @@ BLOCK_AMAX = [toy.F(s) for s in ("7.2", "1.3", "20", "0.4", "11.5", "2.6")]
 OURS = 0
 
 
-class L15_TensorScale(Lesson):
-    NUM, TITLE, SUB = 15, "Level 1: the tensor scale", "one FP32 number for the whole tensor"
+class L18_TensorScale(Lesson):
+    NUM, TITLE, SUB = 18, "Level 1: the tensor scale", "one FP32 number for the whole tensor"
+    NB = "§5"
     SECTIONS = ["title", "amax", "why448"]
     TOPICS = {"amax": "tensor amax 20 → S_enc = 2688 / 20 = 134.4", "why448": "why 6 · 448: the largest block lands on 448"}
 
@@ -60,7 +61,7 @@ class L15_TensorScale(Lesson):
         g, head, ours = self.blocks()
         P = Panel(self)
         self.play(FadeIn(head), FadeIn(g), FadeIn(ours))
-        P.head("paper App. B.2: why 6 · 448?")
+        P.head("why 6 · 448?")
         P.eq(r"\mathrm{block\ scale} = S_{enc}\cdot\frac{\text{amax}_b}{6}")
         self.say("every block's scale gets multiplied by 134.4")
         self.beat()
@@ -95,4 +96,4 @@ class L15_TensorScale(Lesson):
         self.clear_all()
 
 
-split_sections(L15_TensorScale, globals())
+split_sections(L18_TensorScale, globals())

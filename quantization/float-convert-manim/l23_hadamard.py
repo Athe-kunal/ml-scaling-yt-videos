@@ -1,4 +1,4 @@
-"""Lesson 21 · Random Hadamard Transform (paper §4.2 + App. C, blog 'Orthogonal mixing'): x' = x·(S·H),
+"""Lesson 23 · Random Hadamard Transform (paper §4.2 + App. C, blog 'Orthogonal mixing'): x' = x·(S·H),
 outlier energy spreads (amax 8 → 4.5, RMS kept), cancels inside the GEMM, used only on Wgrad inputs."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -18,15 +18,16 @@ def cells4(vals, y, color, x0=-5.8, w=1.2):
     return g
 
 
-class L21_Hadamard(Lesson):
-    NUM, TITLE, SUB = 21, "Random Hadamard transform", "spread the outlier before rounding"
-    SECTIONS = ["title", "idea", "block", "gemm"]
-    TOPICS = {"idea": "4 values: H₄ spreads the outlier 8", "block": "our 16 values: amax 7.2 → 5.67",
+class L23_Hadamard(Lesson):
+    NUM, TITLE, SUB = 23, "Random Hadamard transform", "spread the outlier before rounding"
+    NB = "§7"
+    SECTIONS = ["title", "idea", "block", "gemm", "cue"]
+    TOPICS = {"cue": "→ notebook §7: the random Hadamard transform", "idea": "4 values: H₄ spreads the outlier 8", "block": "our 16 values: amax 7.2 → 5.67",
               "gemm": "why it is free in the GEMM · where it is used"}
 
     def idea(self):
         P = Panel(self)
-        P.head("orthogonal mixing · paper App. C")
+        P.head("orthogonal mixing")
         x = cells4(toy.H4_X, 1.9, INK)
         xl = num("x", 30, SOFT).next_to(x, UP, buff=0.15)
         self.play(FadeIn(x), FadeIn(xl))
@@ -81,7 +82,7 @@ class L21_Hadamard(Lesson):
         self.clear_all()
 
     def gemm(self):
-        src = num("paper Eq. 6 · §4.2 · App. E.4", 24, DIM).move_to([0, 3.35, 0])
+        src = num("paper Eq. 6 · §4.2", 24, DIM).move_to([0, 3.35, 0])
         eq = M(r"(A H)(H^\top B) = A\,(H H^\top)\,B = A B", 52, INK, t2c={r"H H^\top": ACCENT}).move_to([0, 2.4, 0])
         self.play(FadeIn(src), Write(eq))
         self.say("rotate both GEMM inputs along K: the rotation cancels", ACCENT)
@@ -104,5 +105,8 @@ class L21_Hadamard(Lesson):
                 self.beat()
         self.clear_all()
 
+    def cue(self):
+        self.notebook("§7", "the random Hadamard transform", ['build_hadamard_matrix', 'get_wgrad_sign_vector', 'apply_rht', 'rht_blocks', 'compute_stats'])
 
-split_sections(L21_Hadamard, globals())
+
+split_sections(L23_Hadamard, globals())

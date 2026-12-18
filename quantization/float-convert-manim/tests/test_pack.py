@@ -1,7 +1,7 @@
-"""Lesson 18 draws these numbers: the 16 codes from lesson 17 packed two per byte, low nibble first."""
+"""Lesson 15 draws these numbers: the 16 codes from lesson 17 packed two per byte, low nibble first."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import l18_pack as L
+import l15_fp4_grid as L
 import toy
 
 

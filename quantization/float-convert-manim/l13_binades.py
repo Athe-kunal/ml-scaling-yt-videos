@@ -11,8 +11,9 @@ ORDER = ["fp32", "bf16", "fp16", "E5M2", "E4M3", "E2M1"]
 
 class L13_Binades(Lesson):
     NUM, TITLE, SUB = 13, "Range in binades", "how many powers of 2 fit"
-    SECTIONS = ["title", "count", "compare"]
-    TOPICS = {"count": "binade = one power of 2", "compare": "fp32 277 … FP4 3.6"}
+    NB = "§1"
+    SECTIONS = ["title", "count", "compare", "cue"]
+    TOPICS = {"cue": "→ notebook §1: FP formats from bits", "count": "binade = one power of 2", "compare": "fp32 277 … FP4 3.6"}
 
     def count(self):
         # FP4 values on a log₂ axis: each binade is the same width
@@ -75,6 +76,9 @@ class L13_Binades(Lesson):
         self.say("so FP4 only has to cover one block", ACCENT)
         self.beat()
         self.clear_all()
+
+    def cue(self):
+        self.notebook("§1", "FP formats from bits", ['decode', 'all_values', 'min_subnormal', 'max_normal', 'binades'], 'binades(2, 1) = 3.58')
 
 
 split_sections(L13_Binades, globals())

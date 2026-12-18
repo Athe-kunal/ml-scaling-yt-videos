@@ -16,6 +16,7 @@ def formula(lead="1.m", exp=r"E - \text{bias}", size=52):
 
 class L9_General(Lesson):
     NUM, TITLE, SUB = 9, "One rule, any format", "fp32 · fp16 · bf16 · FP8 · FP4"
+    NB = "§1"
     SECTIONS = ["title", "rule", "fields"]
     TOPICS = {"rule": "one formula, six formats", "fields": "exponent field: all 0s · normal · all 1s"}
 

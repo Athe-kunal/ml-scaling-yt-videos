@@ -1,4 +1,4 @@
-"""Lesson 22 · stochastic rounding (paper §4.4, blog 'Stochastic Rounding'): 2.604 → 3 w.p. 0.604, → 2 w.p. 0.396,
+"""Lesson 24 · stochastic rounding (paper §4.4, blog 'Stochastic Rounding'): 2.604 → 3 w.p. 0.604, → 2 w.p. 0.396,
 unbiased on average; used on gradients only. Flags the blog's spacing-1 formula and its near-zero code bug."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -15,10 +15,11 @@ def px(v):
     return X0 + float(v - LO) / float(HI - LO) * (X1 - X0)
 
 
-class L22_Stochastic(Lesson):
-    NUM, TITLE, SUB = 22, "Stochastic rounding", "right on average, for gradients"
-    SECTIONS = ["title", "bias", "sr", "where"]
-    TOPICS = {"bias": "round-to-nearest is biased: 2.604 → 3 every time", "sr": "round up with probability 0.604",
+class L24_Stochastic(Lesson):
+    NUM, TITLE, SUB = 24, "Stochastic rounding", "right on average, for gradients"
+    NB = "§8"
+    SECTIONS = ["title", "bias", "sr", "where", "cue"]
+    TOPICS = {"cue": "→ notebook §8: stochastic rounding", "bias": "round-to-nearest is biased: 2.604 → 3 every time", "sr": "round up with probability 0.604",
               "where": "gradients only · two common mistakes"}
 
     def line(self):
@@ -26,7 +27,7 @@ class L22_Stochastic(Lesson):
         ends = VGroup(*[VGroup(Line([px(v), LY - 0.15, 0], [px(v), LY + 0.15, 0], stroke_color=SOFT, stroke_width=3),
                                num(fx(v), 32, SOFT).move_to([px(v), LY - 0.45, 0])) for v in (LO, HI)])
         mk = VGroup(Dot([px(V), LY, 0], radius=0.09, fill_color=MANT_C), num(fx(V), 28, MANT_C).move_to([px(V), LY + 0.45, 0]))
-        cap = num("element 2 after scaling (lesson 17)", 24, DIM).move_to([(X0 + X1) / 2, LY + 1.1, 0])
+        cap = num("element 2 after scaling (lesson 20)", 24, DIM).move_to([(X0 + X1) / 2, LY + 1.1, 0])
         return VGroup(ln, ends, mk, cap)
 
     def bias(self):
@@ -77,7 +78,7 @@ class L22_Stochastic(Lesson):
         self.clear_all()
 
     def where(self):
-        src = num("paper §4.4 · App. E.3", 24, DIM).move_to([0, 3.35, 0])
+        src = num("paper §4.4", 24, DIM).move_to([0, 3.35, 0])
         rows = VGroup(
             num("SR:  gradients ∂y entering Dgrad and Wgrad", 32, ACCENT),
             num("RNE:  weights and activations (SR there made training diverge)", 32, SOFT),
@@ -102,5 +103,8 @@ class L22_Stochastic(Lesson):
         self.beat()
         self.clear_all()
 
+    def cue(self):
+        self.notebook("§8", "stochastic rounding", ['fp4_neighbours', 'stochastic_round'])
 
-split_sections(L22_Stochastic, globals())
+
+split_sections(L24_Stochastic, globals())

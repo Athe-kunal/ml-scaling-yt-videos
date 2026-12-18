@@ -1,4 +1,4 @@
-"""Lesson 23 · 2D (16×16) weight blocks (paper §4.3, blog 'The Chain Rule Problem'): with 1×16 blocks the
+"""Lesson 25 · 2D (16×16) weight blocks (paper §4.3, blog 'The Chain Rule Problem'): with 1×16 blocks the
 forward pass and the backward pass see different quantised weights; one square block makes them identical.
 Shown with 4-wide blocks (a toy) so the numbers fit on the slide."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
@@ -11,8 +11,9 @@ FLAT = lambda m: [a for r in m for a in r]  # noqa: E731
 LX, RX, TOP = -3.6, 3.6, 1.3
 
 
-class L23_Blocks2D(Lesson):
-    NUM, TITLE, SUB = 23, "2D blocks for weights", "forward and backward must see the same W"
+class L25_Blocks2D(Lesson):
+    NUM, TITLE, SUB = 25, "2D blocks for weights", "forward and backward must see the same W"
+    NB = "§9"
     SECTIONS = ["title", "problem", "fix"]
     TOPICS = {"problem": "1×16 blocks: Q(W) in fwd ≠ Q(W) in bwd", "fix": "one 16×16 block: the same both ways"}
 
@@ -48,7 +49,7 @@ class L23_Blocks2D(Lesson):
         self.clear_all()
 
     def fix(self):
-        src = num("paper §4.3 · App. E.5", 22, DIM).move_to([0, 3.6, 0])
+        src = num("paper §4.3", 22, DIM).move_to([0, 3.6, 0])
         eq = M(r"Q_{2D}(W)^\top = Q_{2D}(W^\top)", 48, ACCENT).move_to([0, 3.0, 0])
         g = Grid16(FLAT(toy.W_2D), ACCENT, x=LX, top=TOP)
         box = SurroundingRectangle(g.cells, stroke_color=ACCENT, buff=0.06)
@@ -70,4 +71,4 @@ class L23_Blocks2D(Lesson):
         self.clear_all()
 
 
-split_sections(L23_Blocks2D, globals())
+split_sections(L25_Blocks2D, globals())

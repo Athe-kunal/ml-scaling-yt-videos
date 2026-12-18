@@ -18,6 +18,7 @@ def name(s, size=30):
 
 class L12_Windows(Lesson):
     NUM, TITLE, SUB = 12, "Sign · range · offset, every format", f"{XS} from fp32 down to FP4"
+    NB = "§1"
     SECTIONS = ["title", "fields", "range", "offset"]
     TOPICS = {"fields": "exponent bits → windows · mantissa bits → slots",
               "range": f"which formats have the window [16, 32)?", "offset": f"how finely each one splits it"}

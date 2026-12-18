@@ -15,6 +15,7 @@ def sci(v, d=2):
 
 class L10_FP8(Lesson):
     NUM, TITLE, SUB = 10, "FP8: E4M3 and E5M2", f"{toy.dec(toy.X)} in 8 bits"
+    NB = "§1"
     SECTIONS = ["title", "encode", "limits"]
     TOPICS = {"encode": f"{toy.dec(toy.X)} → E4M3 · E5M2", "limits": "smallest · largest · Inf · NaN"}
 

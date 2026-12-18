@@ -1,6 +1,6 @@
-"""Lesson 18 · pack two 4-bit codes per byte (notebook section 3: pack_fp4 / unpack_fp4).
-The 16 codes from lesson 17 → 8 bytes. Worked pair: codes[8] = 0010 (value 1, low half) and
-codes[9] = 1111 (value −6, high half) → (15 << 4) | 2 = 242. Unpack: 242 & 0xF = 2, 242 >> 4 = 15."""
+"""Lesson 15 · the FP4 grid (notebook §3): round 16 values to E2M1 (ties to even), value → 4-bit code,
+then pack two codes per byte. Worked pair: codes[8] = 0010 (value 1, low half) and codes[9] = 1111
+(value −6, high half) → (15 << 4) | 2 = 242. Unpack: 242 & 0xF = 2, 242 >> 4 = 15."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
 from widgets import *  # noqa: F401,F403
@@ -8,8 +8,9 @@ from nvwidgets import *  # noqa: F401,F403
 import toy
 
 N = toy.NVX
-CODES = [int(b, 2) for b in N.codes]          # [0, 9, 5, 0, 11, 0, 4, 9, 2, 15, 0, 2, 9, 6, 0, 12]
+CODES = [int(b, 2) for b in N.codes]          # [0, 9, 5, 0, 11, 0, 4, 9, 2, 15, 0, 2, 9, 6, 0, 12] (lesson 20 makes the same)
 LO_C, HI_C = ACCENT, GOLD                     # even code → low half (teal) · odd code → high half (gold)
+MIDS = [toy.F(s) for s in ("0.25", "0.75", "1.25", "1.75", "2.5", "3.5", "5")]   # FP4 midpoints
 
 
 def pack_fp4(codes):
@@ -75,16 +76,17 @@ def chip_x(k):
     return (k - 7.5) * (CHIP_W + CHIP_G)
 
 
-class L18_Pack(Lesson):
-    NUM, TITLE, SUB = 18, "Pack two codes per byte", "16 codes × 4 bits → 8 bytes"
-    SECTIONS = ["title", "why", "pack", "all", "unpack", "code"]
-    TOPICS = {"why": "a byte holds 8 bits, a code needs 4", "pack": f"one pair: codes[{2 * PAIR}] = {A}, codes[{2 * PAIR + 1}] = {B} → {PACKED[PAIR]}",
+class L15_FP4Grid(Lesson):
+    NUM, TITLE, SUB = 15, "The FP4 grid: round, encode, pack", "16 values → 16 codes → 8 bytes"
+    NB = "§3"
+    SECTIONS = ["title", "round", "why", "pack", "all", "unpack", "cue"]
+    TOPICS = {"round": "round to the nearest FP4 value → 4-bit code", "why": "a byte holds 8 bits, a code needs 4", "pack": f"one pair: codes[{2 * PAIR}] = {A}, codes[{2 * PAIR + 1}] = {B} → {PACKED[PAIR]}",
               "all": "all 16 codes → 8 bytes", "unpack": f"unpack: {PACKED[PAIR]} → {A}, {B} again",
-              "code": "the notebook: pack_fp4 · unpack_fp4"}
+              "cue": "→ notebook §3: the FP4 grid"}
 
     def why(self):
         g = Grid16(N.codes, ACCENT, size=32)
-        self.play(FadeIn(g.group), FadeIn(block_title("16 codes (lesson 17)")))
+        self.play(FadeIn(g.group), FadeIn(block_title("16 codes")))
         self.say("each code is 4 bits")
         self.beat()
 
@@ -244,31 +246,54 @@ class L18_Pack(Lesson):
         self.beat()
         self.clear_all()
 
-    def code(self):
-        head = num("notebook · section 3", 26, DIM).move_to([0, 3.2, 0])
-        src = [("def pack_fp4(codes):", INK, 0), ("return (codes[..., 1::2] << 4) | codes[..., 0::2]", INK, 4),
-               ("", INK, 0), ("def unpack_fp4(packed):", INK, 0),
-               ("return torch.stack([packed & 0xF, packed >> 4], dim=-1).flatten(-2)", INK, 4)]
-        lines = VGroup()
-        for s, c, ind in src:
-            t = Text(s or " ", font=MONO, font_size=26).set_color(c)
-            lines.add(t)
-        lines.arrange(DOWN, aligned_edge=LEFT, buff=0.22)
-        for t, (_, _, ind) in zip(lines, src):
-            t.shift(ind * 0.158 * RIGHT)
-        lines.move_to([0, 0.9, 0])
-        lines[1][7:22].set_color(HI_C)       # codes[...,1::2]  (Text drops spaces: indices count glyphs)
-        lines[1][-15:].set_color(LO_C)       # codes[...,0::2]
-        lines[4][19:29].set_color(LO_C)      # packed&0xF
-        lines[4][30:39].set_color(HI_C)      # packed>>4
-        self.play(FadeIn(head), FadeIn(lines))
-        self.say("now write these two in the notebook")
+    def round(self):
+        P = Panel(self)
+        vals = list(N.v)
+        vals[9] = toy.F(-6)
+        g = Grid16(vals, MANT_C)
+        self.play(FadeIn(g.group), FadeIn(block_title("16 values in [−6, 6]")))
+        P.head("round_to_nearest_even")
+        self.say("16 values already in FP4's range (lesson 20: where they come from)")
         self.beat()
-        chk = num(f"check: codes from lesson 17 → [{', '.join(map(str, PACKED))}]", 28, ACCENT).move_to([0, -1.4, 0])
-        self.play(FadeIn(chk))
-        self.say("the same numbers as these slides", ACCENT)
+
+        line, px = fp4_line(-6.5, -1.0, -1.55)
+        mids = VGroup(*[Line([px(m), -1.55 - 0.08, 0], [px(m), -1.55 + 0.2, 0], stroke_color=GOLD, stroke_width=2) for m in MIDS])
+        self.play(FadeIn(line), FadeIn(mids))
+        P.eq(r"q_i = \mathrm{E2M1}(v_i)")
+        P.text("midpoints: 0.25 · 0.75 · 1.25 · 1.75 · 2.5 · 3.5 · 5", 26, GOLD)
+        P.text("a tie goes to the even code (mantissa bit 0)", 26, GOLD)
+        self.say("round each |v| to the nearest FP4 value", SOFT)
+        self.beat()
+
+        # three close calls, one at a time
+        for i, why in ((2, "2.604: past 2.5 → 3"), (8, "0.756: just past 0.75 → 1"), (7, "−0.2772: just past 0.25 → −0.5")):
+            v = vals[i]
+            q = N.q[i]
+            m = Dot([px(abs(v)), -1.55, 0], radius=0.07, fill_color=MANT_C)
+            a = arrow([px(abs(v)), -1.25, 0], [px(abs(q)), -1.25, 0], ACCENT, thick=3, tip=0.5)
+            self.play(g.mark(i, ACCENT), FadeIn(m), run_time=0.5)
+            self.play(GrowArrow(a), run_time=0.5)
+            self.say(why, ACCENT)
+            self.beat()
+            self.play(g.unmark(i), FadeOut(m), FadeOut(a), run_time=0.4)
+
+        cols = [PINK if q == 0 and x != 0 else ACCENT for q, x in zip(N.q, N.x)]
+        self.play(*g.show(N.q, cols))
+        self.say("all 16 rounded: 4 small values become 0", PINK)
+        self.beat()
+
+        P.clear()
+        P.eq(r"\mathrm{code} = \text{position in FP4\_VALUES}", 34)
+        P.text("encode_fp4_codes: −1.5 → 1011 = 11", 28, SOFT)
+        P.text("cast_from_fp4: FP4_VALUES[11] = −1.5", 28, SOFT)
+        self.play(*g.show(N.codes, cols, size=32))
+        self.say("each value → its 4-bit code (and back by table lookup)", ACCENT)
         self.beat()
         self.clear_all()
 
+    def cue(self):
+        self.notebook("§3", "the FP4 grid: round, encode, pack",
+                      ["round_to_nearest_even", "encode_fp4_codes", "cast_from_fp4", "pack_fp4", "unpack_fp4"],
+                      "check: the 16 codes → [" + ", ".join(map(str, PACKED)) + "]")
 
-split_sections(L18_Pack, globals())
+split_sections(L15_FP4Grid, globals())

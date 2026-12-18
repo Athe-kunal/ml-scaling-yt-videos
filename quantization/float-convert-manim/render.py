@@ -28,15 +28,33 @@ os.chdir(HERE)
 sys.path.insert(0, str(HERE))
 
 # (module, Lesson class) in lecture order — fill this in as lessons are written
-LESSONS = [("l0_goal", "L0_Goal"), ("l1_integer", "L1_Integer"), ("l2_fraction", "L2_Fraction"), ("l3_repeat", "L3_Repeat"),
+LESSONS = [("l0_goal", "L0_Goal"),
+           ("l1_integer", "L1_Integer"),
+           ("l2_fraction", "L2_Fraction"),
+           ("l3_repeat", "L3_Repeat"),
            ("l4_window", "L4_Window"),
-           ("l5_exponent", "L5_Exponent"), ("l6_assemble", "L6_Assemble"), ("l7_subnormal", "L7_Subnormal"),
-           ("l8_formats", "L8_Formats"), ("l9_general", "L9_General"), ("l10_fp8", "L10_FP8"), ("l11_fp4", "L11_FP4"), ("l12_windows", "L12_Windows"),
-           ("l13_binades", "L13_Binades"), ("l14_two_levels", "L14_TwoLevels"),
-           ("l15_tensor_scale", "L15_TensorScale"), ("l16_block_scale", "L16_BlockScale"), ("l17_encode", "L17_Encode"),
-           ("l18_pack", "L18_Pack"),
-           ("l19_decode", "L19_Decode"), ("l20_gemm", "L20_Gemm"), ("l21_hadamard", "L21_Hadamard"),
-           ("l22_stochastic", "L22_Stochastic"), ("l23_2d_blocks", "L23_Blocks2D"), ("l24_recipe", "L24_Recipe")]
+           ("l5_exponent", "L5_Exponent"),
+           ("l6_assemble", "L6_Assemble"),
+           ("l7_subnormal", "L7_Subnormal"),
+           ("l8_formats", "L8_Formats"),
+           ("l9_general", "L9_General"),
+           ("l10_fp8", "L10_FP8"),
+           ("l11_fp4", "L11_FP4"),
+           ("l12_windows", "L12_Windows"),
+           ("l13_binades", "L13_Binades"),
+           ("l14_fp8_scale", "L14_FP8Scale"),
+           ("l15_fp4_grid", "L15_FP4Grid"),
+           ("l16_zero_point", "L16_ZeroPoint"),
+           ("l17_two_levels", "L17_TwoLevels"),
+           ("l18_tensor_scale", "L18_TensorScale"),
+           ("l19_block_scale", "L19_BlockScale"),
+           ("l20_encode", "L20_Encode"),
+           ("l21_decode", "L21_Decode"),
+           ("l22_gemm", "L22_Gemm"),
+           ("l23_hadamard", "L23_Hadamard"),
+           ("l24_stochastic", "L24_Stochastic"),
+           ("l25_2d_blocks", "L25_Blocks2D"),
+           ("l26_recipe", "L26_Recipe")]
 LESSONS = [x for x in LESSONS if (HERE / f"{x[0]}.py").exists()]
 STAMPS = HERE / "slides" / ".stamps"
 BIN = Path(sys.executable).parent / "manim-slides"

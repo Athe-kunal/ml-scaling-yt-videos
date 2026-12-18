@@ -1,4 +1,4 @@
-"""Lesson 16 · level 2, the E4M3 block scale (paper Eqs. 2–3): amax_b = 7.2 → 7.2 / 6 = 1.2 →
+"""Lesson 19 · level 2, the E4M3 block scale (paper Eqs. 2–3): amax_b = 7.2 → 7.2 / 6 = 1.2 →
 × 134.4 = 161.28 → E4M3 (round to nearest even, step 16 in [128, 256)) = 160 = 0 1110 010."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -9,8 +9,9 @@ import toy
 N = toy.NVX
 
 
-class L16_BlockScale(Lesson):
-    NUM, TITLE, SUB = 16, "Level 2: the block scale", "one E4M3 byte per 16 values"
+class L19_BlockScale(Lesson):
+    NUM, TITLE, SUB = 19, "Level 2: the block scale", "one E4M3 byte per 16 values"
+    NB = "§5"
     SECTIONS = ["title", "amax", "e4m3"]
     TOPICS = {"amax": "block amax 7.2 → 7.2 / 6 × 134.4 = 161.28", "e4m3": "161.28 → E4M3 = 160 = 0 1110 010"}
 
@@ -41,7 +42,7 @@ class L16_BlockScale(Lesson):
 
     def e4m3(self):
         P = Panel(self)
-        P.head("E4M3 rounding, as in lesson 10")
+        P.head("E4M3 rounding, as in lessons 10 and 14")
         # the binade [128, 256): 8 slots of 16
         x0, x1, y = -6.5, -0.9, 0.9
         px = lambda v: x0 + (float(v) - 128) / 128 * (x1 - x0)  # noqa: E731
@@ -78,4 +79,4 @@ class L16_BlockScale(Lesson):
         self.clear_all()
 
 
-split_sections(L16_BlockScale, globals())
+split_sections(L19_BlockScale, globals())

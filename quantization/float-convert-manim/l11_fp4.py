@@ -19,6 +19,7 @@ def fmt(v):
 
 class L11_FP4(Lesson):
     NUM, TITLE, SUB = 11, "FP4: E2M1", "16 codes, every one a number"
+    NB = "§1"
     SECTIONS = ["title", "codes", "line"]
     TOPICS = {"codes": "all 8 positive codes by the rule", "line": "the number line · rounding into it"}
 

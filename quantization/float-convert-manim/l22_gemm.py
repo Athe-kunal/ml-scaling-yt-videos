@@ -1,4 +1,4 @@
-"""Lesson 20 · the blockwise GEMM (paper Eq. 5, blog 'NVFP4 Blockwise GEMM'): Σ q_x·q_w in FP32, × both
+"""Lesson 22 · the blockwise GEMM (paper Eq. 5, blog 'NVFP4 Blockwise GEMM'): Σ q_x·q_w in FP32, × both
 E4M3 block scales inside the K loop, × α = amax_x·amax_w / 2688² once at the end."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -22,10 +22,11 @@ def row(vals, y, color, size=24):
     return g
 
 
-class L20_Gemm(Lesson):
-    NUM, TITLE, SUB = 20, "The blockwise GEMM", "where the two scales are applied"
-    SECTIONS = ["title", "dot"]
-    TOPICS = {"dot": "one block of a dot product: FP4 × FP4, then scales"}
+class L22_Gemm(Lesson):
+    NUM, TITLE, SUB = 22, "The blockwise GEMM", "where the two scales are applied"
+    NB = "§6"
+    SECTIONS = ["title", "dot", "cue"]
+    TOPICS = {"cue": "→ notebook §6: the blockwise FP4 GEMM", "dot": "one block of a dot product: FP4 × FP4, then scales"}
 
     def dot(self):
         src = num("paper Eq. 5 · blockwise GEMM", 24, DIM).move_to([0, 3.4, 0])
@@ -36,7 +37,7 @@ class L20_Gemm(Lesson):
         sw = num(f"w: s_b = {fx(W.s_b)}, tensor amax {fx(W.amax_t)}", 24, BLUE)
         VGroup(sx, sw).arrange(RIGHT, buff=1.0).next_to(rw, DOWN, buff=0.25)
         self.play(FadeIn(src), FadeIn(rx), FadeIn(lx))
-        self.say("our block x, already encoded (lesson 17)", ACCENT)
+        self.say("our block x, already encoded (lesson 20)", ACCENT)
         self.beat()
         self.play(FadeIn(rw), FadeIn(lw), FadeIn(sx), FadeIn(sw))
         self.say("a weight block w, encoded the same way: its scale is 256", BLUE)
@@ -72,5 +73,8 @@ class L20_Gemm(Lesson):
         self.beat()
         self.clear_all()
 
+    def cue(self):
+        self.notebook("§6", "the blockwise FP4 GEMM", ['gemm', 'blockwise_quantized_gemm_ref'])
 
-split_sections(L20_Gemm, globals())
+
+split_sections(L22_Gemm, globals())

@@ -1,4 +1,4 @@
-"""Lesson 24 · the whole NVFP4 training recipe (paper §4, Fig. 5, App. D–E; blog 'Recipe Summary'):
+"""Lesson 26 · the whole NVFP4 training recipe (paper §4, Fig. 5, App. D–E; blog 'Recipe Summary'):
 per-GEMM table, what stays in high precision, the late switch to BF16, and the 12B / 10T-token results."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # noqa: E401
 from style import *  # noqa: F401,F403
@@ -15,10 +15,11 @@ ROWS = [
 ]
 
 
-class L24_Recipe(Lesson):
-    NUM, TITLE, SUB = 24, "The NVFP4 recipe", "all of it, for one linear layer"
-    SECTIONS = ["title", "gemms", "layers", "results"]
-    TOPICS = {"gemms": "Fprop · Dgrad · Wgrad", "layers": "what stays in BF16 / FP32", "results": "12B model, 10T tokens"}
+class L26_Recipe(Lesson):
+    NUM, TITLE, SUB = 26, "The NVFP4 recipe", "all of it, for one linear layer"
+    NB = "§9"
+    SECTIONS = ["title", "gemms", "layers", "results", "cue", "cue_main"]
+    TOPICS = {"cue_main": "→ notebook §10: the main function", "cue": "→ notebook §9: the NVFP4 linear layer", "gemms": "Fprop · Dgrad · Wgrad", "layers": "what stays in BF16 / FP32", "results": "12B model, 10T tokens"}
 
     def gemms(self):
         src = num("paper Fig. 5", 24, DIM).move_to([0, 3.45, 0])
@@ -43,14 +44,14 @@ class L24_Recipe(Lesson):
         self.clear_all()
 
     def layers(self):
-        src = num("paper §4.1 · App. D · App. E.2", 24, DIM).move_to([0, 3.45, 0])
+        src = num("paper §4.1", 24, DIM).move_to([0, 3.45, 0])
         groups = VGroup(
             num("kept in BF16", 32, BLUE),
             num("embeddings · output head · norms · softmax · attention QKᵀ and ·V", 28, INK),
             num("≈ 15% of linear layers, mostly the last (12B: first 2 + last 8 blocks = 16%)", 28, INK),
             num("kept in FP32", 32, BLUE),
             num("master weights · weight gradients · optimizer states", 28, INK),
-            num("late switch (App. D)", 32, GOLD),
+            num("late switch", 32, GOLD),
             num("switch to BF16 at 8.2T of 10T tokens (≈ 18%): matches FP8 loss", 28, INK),
             num("forward only: loss gap 1.5% → 0.5% · backward only: no gain", 28, INK),
         ).arrange(DOWN, aligned_edge=LEFT, buff=0.2).move_to([0, 0.35, 0])
@@ -86,5 +87,11 @@ class L24_Recipe(Lesson):
                 self.beat()
         self.clear_all()
 
+    def cue(self):
+        self.notebook("§9", "the NVFP4 linear layer", ['nvfp4_quant', 'fprop', 'dgrad', 'wgrad_operands', 'wgrad', 'NVFP4LinearFn', 'NVFP4Linear', 'layer_precisions', 'precision_at', 'convert_to_nvfp4', 'set_precision'])
 
-split_sections(L24_Recipe, globals())
+    def cue_main(self):
+        self.notebook("§10", "the main function: every step in order", ["nvfp4_end_to_end"], "loss 0.982 → 0.041 · ✓ all steps")
+
+
+split_sections(L26_Recipe, globals())
